@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#ffd9e4" />
+  <title>Take Care of Chiikawa!</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+
+    <!-- ========== CHARACTER SELECT ========== -->
+    <section id="selectScreen" class="screen active">
+      <div class="sky-decor">
+        <div class="cloud cloud-1"></div>
+        <div class="cloud cloud-2"></div>
+        <div class="cloud cloud-3"></div>
+        <div class="sparkle sparkle-1">✦</div>
+        <div class="sparkle sparkle-2">✧</div>
+        <div class="sparkle sparkle-3">✦</div>
+      </div>
+
+      <div class="select-inner">
+        <div class="title-badge">🌸 A cozy little pet game 🌸</div>
+        <h1 class="game-title">Take Care of<br /><span>Chiikawa!</span></h1>
+        <p class="subtitle">Pick your new best friend to look after ♡</p>
+
+        <div class="character-cards" id="characterCards"></div>
+
+        <button id="startBtn" class="big-btn" disabled>
+          <span>Let's Play!</span> <span class="btn-arrow">→</span>
+        </button>
+        <p class="select-hint">Feed them, play with them, and make them smile every day.</p>
+      </div>
+    </section>
+
+    <!-- ========== MAIN GAME ========== -->
+    <section id="gameScreen" class="screen">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-heart">♥</span>
+          <span class="brand-text">Take Care of Chiikawa!</span>
+        </div>
+
+        <div class="topbar-right">
+          <div class="pill coin-pill" title="Coins">
+            <span class="coin-icon">🪙</span><span id="coinCount">0</span>
+          </div>
+          <div class="pill level-pill" title="Level">
+            <span class="level-badge" id="levelNum">1</span>
+            <div class="xp-track"><div class="xp-fill" id="xpFill"></div></div>
+          </div>
+          <button class="icon-btn" id="soundBtn" title="Sound on/off" aria-label="Toggle sound">🔊</button>
+          <button class="icon-btn" id="settingsBtn" title="Settings" aria-label="Settings">⚙️</button>
+        </div>
+      </header>
+
+      <div class="game-layout">
+        <!-- STATS -->
+        <aside class="stats-panel">
+          <h2 class="panel-heading">My Pet</h2>
+          <div class="pet-id-card">
+            <div class="pet-avatar-mini" id="petAvatarMini"></div>
+            <div>
+              <div class="pet-name" id="petNameDisplay">Chiikawa</div>
+              <div class="pet-species" id="petSpeciesDisplay">Tiny &amp; shy</div>
+            </div>
+          </div>
+
+          <div class="mood-card" id="moodCard">
+            <span class="mood-face" id="moodFace">😊</span>
+            <span id="moodText">I'm feeling great!</span>
+          </div>
+
+          <div class="stats-list" id="statsList"></div>
+
+          <div class="care-tip">
+            <span class="tip-star">✦</span>
+            <span id="careTip">A happy pet is a well-fed pet!</span>
+          </div>
+
+          <button class="daily-btn" id="dailyBtn">
+            <span id="dailyLabel">🎁 Daily Gift</span> <span class="daily-dot" id="dailyDot"></span>
+          </button>
+        </aside>
+
+        <!-- ROOM -->
+        <main class="room-wrap">
+          <div class="room" id="room">
+            <div class="wall">
+              <div class="wall-stripes"></div>
+              <div class="poster decor-item" id="decorPoster" data-decor="poster">
+                <div class="poster-art">🌈<br /><span>✨ ✨</span></div>
+              </div>
+              <div class="window">
+                <div class="window-sky">
+                  <div class="window-sun"></div>
+                  <div class="window-cloud wc-1"></div>
+                  <div class="window-cloud wc-2"></div>
+                </div>
+                <div class="window-cross-v"></div>
+                <div class="window-cross-h"></div>
+              </div>
+              <div class="shelf">
+                <span class="shelf-item">📚</span>
+                <span class="shelf-item">🧸</span>
+                <span class="shelf-item">🫖</span>
+              </div>
+            </div>
+
+            <div class="floor"></div>
+            <div class="rug decor-item" id="decorRug" data-decor="rug"></div>
+            <div class="plant decor-item" id="decorPlant" data-decor="plant">
+              <div class="pot"></div>
+              <div class="leaf leaf-1"></div>
+              <div class="leaf leaf-2"></div>
+              <div class="leaf leaf-3"></div>
+              <div class="leaf leaf-4"></div>
+            </div>
+            <div class="lamp decor-item" id="decorLamp" data-decor="lamp">
+              <div class="lamp-shade"></div>
+              <div class="lamp-pole"></div>
+              <div class="lamp-base"></div>
+            </div>
+
+            <div class="pet-stage" id="petStage">
+              <div class="pet-shadow"></div>
+              <div class="pet" id="pet" role="button" tabindex="0" aria-label="Your pet"></div>
+              <div class="zzz" id="zzz">z<span>z</span><span>z</span></div>
+            </div>
+
+            <div class="speech-bubble" id="speechBubble"></div>
+            <div class="fx-layer" id="fxLayer"></div>
+            <div class="room-overlay" id="sleepOverlay"></div>
+          </div>
+
+          <div class="room-caption">
+            <button class="rename-btn" id="renameBtn">✎ <span id="petNameCaption">Chiikawa</span></button>
+            <span class="room-caption-hint">Tap your pet to give a little pat ♡</span>
+          </div>
+        </main>
+
+        <!-- ACTIONS -->
+        <aside class="actions-panel">
+          <h2 class="panel-heading">Activities</h2>
+          <button class="action-btn act-feed" data-action="feed">
+            <span class="act-icon">🍓</span><span class="act-label">Feed</span>
+            <span class="act-sub">Yummy treats</span>
+          </button>
+          <button class="action-btn act-play" data-action="play">
+            <span class="act-icon">🎈</span><span class="act-label">Play</span>
+            <span class="act-sub">Minigames</span>
+          </button>
+          <button class="action-btn act-wash" data-action="wash">
+            <span class="act-icon">🫧</span><span class="act-label">Wash</span>
+            <span class="act-sub">Bubble bath</span>
+          </button>
+          <button class="action-btn act-sleep" data-action="sleep" id="sleepBtn">
+            <span class="act-icon">🌙</span><span class="act-label" id="sleepLabel">Sleep</span>
+            <span class="act-sub" id="sleepSub">Rest &amp; recharge</span>
+          </button>
+          <button class="action-btn act-shop" data-action="shop">
+            <span class="act-icon">🛍️</span><span class="act-label">Shop</span>
+            <span class="act-sub">Cute things</span>
+          </button>
+        </aside>
+      </div>
+
+      <nav class="bottom-nav">
+        <button class="nav-btn active" data-tab="care"><span>🏠</span> Care</button>
+        <button class="nav-btn" data-tab="games"><span>🎮</span> Games</button>
+        <button class="nav-btn" data-tab="shop"><span>🛍️</span> Shop</button>
+        <button class="nav-btn" data-tab="room"><span>🪴</span> Room</button>
+      </nav>
+
+      <!-- SLIDE-UP PANEL -->
+      <div class="sheet-backdrop" id="sheetBackdrop"></div>
+      <section class="sheet" id="sheet">
+        <div class="sheet-handle"></div>
+        <div class="sheet-header">
+          <h2 id="sheetTitle">Panel</h2>
+          <button class="icon-btn" id="sheetClose" aria-label="Close">✕</button>
+        </div>
+        <div class="sheet-body" id="sheetBody"></div>
+      </section>
+    </section>
+
+    <!-- ========== OVERLAYS ========== -->
+    <div id="modalLayer"></div>
+    <div id="toastLayer"></div>
+    <div id="confettiLayer"></div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
