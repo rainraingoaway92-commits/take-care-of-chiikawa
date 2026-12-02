@@ -122,7 +122,10 @@
   let currentTab = 'care';
   let tempMood = null;
   let tempMoodTimer = null;
+  let patMood = false;
+  let patMoodTimer = null;
   let lastMoodRendered = '';
+  let lastSpriteRendered = '';
   let decayAccum = 0;
   let modalCleanup = null;
   let lastPat = 0;
@@ -191,15 +194,28 @@
     }
   }
 
-  // Uploaded character art. Each image is 383x396 with a transparent margin;
-  // the bbox below is the visible character area, used to anchor accessories.
+  // Uploaded character art: one sprite per visual state.
+  // Each bbox is the visible character area, used to anchor accessories.
   const ART = {
-    chiikawa: { src: 'assets/Chiikawa.webp', bbox: [66, 9, 317, 384] },
-    usagi: { src: 'assets/Usagi.png', bbox: [80, 3, 302, 395] },
-    hachiware: { src: 'assets/Hachiware.webp', bbox: [68, 1, 312, 375] }
+    chiikawa: {
+      idle: { src: 'assets/chiikawa.png', w: 262, h: 286, bbox: [5, 2, 256, 281] },
+      eat: { src: 'assets/chiikawa_eat.png', w: 1200, h: 1599, bbox: [197, 342, 1040, 1318] },
+      sleep: { src: 'assets/chiikawa_sleep.png', w: 736, h: 736, bbox: [217, 257, 574, 499] },
+      pat: { src: 'assets/chiikawa_pat.png', w: 1254, h: 1254, bbox: [0, 0, 1253, 1253] }
+    },
+    usagi: {
+      idle: { src: 'assets/usagi.png', w: 234, h: 332, bbox: [5, 6, 227, 324] },
+      eat: { src: 'assets/usagi_eat.png', w: 1536, h: 1567, bbox: [278, 73, 1311, 1497] },
+      sleep: { src: 'assets/usagi_sleep.png', w: 735, h: 724, bbox: [120, 266, 557, 558] },
+      pat: { src: 'assets/usagi_pat.png', w: 736, h: 736, bbox: [198, 98, 536, 630] }
+    },
+    hachiware: {
+      idle: { src: 'assets/hachiware.png', w: 254, h: 294, bbox: [6, 0, 250, 287] },
+      eat: { src: 'assets/hachiware_eat.png', w: 1428, h: 1598, bbox: [186, 69, 1222, 1354] },
+      sleep: { src: 'assets/hachiware_sleep.png', w: 1536, h: 1395, bbox: [263, 373, 1239, 1233] },
+      pat: { src: 'assets/hachiware_pat.png', w: 736, h: 736, bbox: [149, 142, 549, 624] }
+    }
   };
-  const ART_W = 383;
-  const ART_H = 396;
   const MOOD_BADGE = { happy: '✨', sad: '🥺', eat: '😋' };
 
   const imageCache = {};
@@ -212,22 +228,30 @@
     }
     return imageCache[src];
   }
-  Object.values(ART).forEach((a) => petImage(a.src));
+  Object.values(ART).forEach((sprites) => Object.values(sprites).forEach((a) => petImage(a.src)));
 
-  /* The uploaded art is one still image. This puppet redraws it every frame in
-     horizontal slices with offset/scale waves, giving the character a squashy,
-     breathing, waddling motion (and separate jump / wiggle / chew actions). */
+  function artFor(char, sprite = 'idle') {
+    const set = ART[char] || ART.chiikawa;
+    return set[sprite] || set.idle;
+  }
+
+  /* The uploaded art is one still image per state. This puppet redraws the
+     active sprite every frame in horizontal slices with offset/scale waves,
+     giving the character a squashy, breathing, waddling motion. */
   class PetPuppet {
-    constructor(canvas, char, mood) {
+    constructor(canvas, char, sprite, mood) {
       this.canvas = canvas;
       this.char = char;
+      this.sprite = sprite;
       this.mood = mood;
       this.ctx = canvas.getContext('2d');
       this.dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = ART_W * this.dpr;
-      canvas.height = ART_H * this.dpr;
-      this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-      this.img = petImage(ART[char].src);
+      this.img = petImage(artFor(char, sprite).src);
+      this.crop = artFor(char, sprite).bbox;
+      this.baseW = 0;
+      this.baseH = 0;
+      this.sized = false;
+      this.setMood(mood);
       this.reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       this.start = performance.now();
       this.action = null;
@@ -236,7 +260,18 @@
       this.raf = requestAnimationFrame(this.frame);
     }
 
-    setMood(mood) { this.mood = mood; }
+    setMood(mood) {
+      this.mood = mood;
+      this.canvas.className = `pet-canvas mood-${mood}`;
+    }
+
+    setSprite(sprite) {
+      if (this.sprite === sprite) return;
+      this.sprite = sprite;
+      this.img = petImage(artFor(this.char, sprite).src);
+      this.crop = artFor(this.char, sprite).bbox;
+      this.sized = false;
+    }
 
     trigger(type) {
       const durations = { bounce: 850, wiggle: 650, eat: 1700, tapped: 520 };
@@ -246,6 +281,19 @@
     destroy() {
       this.running = false;
       cancelAnimationFrame(this.raf);
+    }
+
+    sizeCanvas() {
+      const [x0, y0, x1, y1] = this.crop;
+      const w = Math.max(1, x1 - x0 + 1);
+      const h = Math.max(1, y1 - y0 + 1);
+      const scale = Math.min(1, 620 / Math.max(w, h));
+      this.canvas.width = Math.max(1, Math.round(w * scale * this.dpr));
+      this.canvas.height = Math.max(1, Math.round(h * scale * this.dpr));
+      this.ctx.setTransform(this.dpr * scale, 0, 0, this.dpr * scale, 0, 0);
+      this.baseW = w;
+      this.baseH = h;
+      this.sized = true;
     }
 
     params(t, now) {
@@ -276,55 +324,75 @@
 
     frame(now) {
       if (!this.running) return;
-      const ctx = this.ctx;
-      ctx.clearRect(0, 0, ART_W, ART_H);
       if (this.img.complete && this.img.naturalWidth) {
+        if (!this.sized) this.sizeCanvas();
+        const W = this.baseW;
+        const H = this.baseH;
+        const [cropX, cropY] = this.crop;
+        const ctx = this.ctx;
+        ctx.clearRect(0, 0, W, H);
         const p = this.params((now - this.start) / 1000, now);
         const slices = 30;
-        const sh = ART_H / slices;
+        const sh = H / slices;
         for (let i = 0; i < slices; i++) {
           const y = i * sh;
-          const ny = y / ART_H;
+          const ny = y / H;
           const phase = (now - this.start) / 1000 * p.speed + ny * p.wave;
           const env = 0.25 + 0.75 * Math.sin(ny * Math.PI);
           const dy = Math.sin(phase) * p.amp * env + p.droop * (1 - ny) + p.jump;
           const dx = Math.sin(phase * 0.75 + p.swayPhase) * p.sway * (0.4 + 0.6 * ny)
             + p.headTilt * Math.max(0, (0.42 - ny) / 0.42);
-          const dw = ART_W * (1 + p.squash * Math.sin(phase * 1.15));
-          const srcH = Math.min(sh + 1, ART_H - y);
-          ctx.drawImage(this.img, 0, y, ART_W, srcH, dx - (dw - ART_W) / 2, y + dy, dw, srcH);
+          const dw = W * (1 + p.squash * Math.sin(phase * 1.15));
+          const srcH = Math.min(sh + 1, H - y);
+          ctx.drawImage(this.img, cropX, cropY + y, W, srcH, dx - (dw - W) / 2, y + dy, dw, srcH);
         }
       }
       this.raf = requestAnimationFrame(this.frame);
     }
   }
 
-  function overlayStyleFor(char) {
-    const [x0, y0, x1, y1] = ART[char].bbox;
-    const pct = (v, total) => `${(v / total * 100).toFixed(2)}%`;
-    return `left:${pct(x0, ART_W)};top:${pct(y0, ART_H)};width:${pct(x1 - x0, ART_W)};height:${pct(y1 - y0, ART_H)}`;
+  function overlayStyleFor(char, sprite) {
+    const art = artFor(char, sprite);
+    const [x0, y0, x1, y1] = art.bbox;
+    // The puppet crops each sprite to its bbox, so the visible character is a
+    // letterboxed bbox-sized rect inside the square stage.
+    const w = Math.max(1, x1 - x0 + 1);
+    const h = Math.max(1, y1 - y0 + 1);
+    const max = Math.max(w, h);
+    const width = (w / max) * 100;
+    const height = (h / max) * 100;
+    const left = (100 - width) / 2;
+    const top = (100 - height) / 2;
+    const pct = (v) => `${v.toFixed(2)}%`;
+    return `left:${pct(left)};top:${pct(top)};width:${pct(width)};height:${pct(height)}`;
   }
 
-  function accessoryOverlayHTML(char, accessory) {
+  function accessoryOverlayHTML(char, sprite, accessory) {
     if (!accessory) return '';
-    return `<div class="pet-accessory" style="${overlayStyleFor(char)}"><svg viewBox="0 0 200 200" preserveAspectRatio="none" aria-hidden="true">${accessorySVG(accessory)}</svg></div>`;
+    return `<div class="pet-accessory" style="${overlayStyleFor(char, sprite)}"><svg viewBox="0 0 200 200" preserveAspectRatio="none" aria-hidden="true">${accessorySVG(accessory)}</svg></div>`;
+  }
+
+  function updateAccessoryOverlay(container, char, sprite) {
+    const el = container.querySelector('.pet-accessory');
+    if (!el) return;
+    el.setAttribute('style', overlayStyleFor(char, sprite));
   }
 
   function moodBadgeHTML(mood) {
     return MOOD_BADGE[mood] ? `<div class="mood-badge">${MOOD_BADGE[mood]}</div>` : '';
   }
 
-  function characterArt(char, mood = 'normal', accessory = null) {
+  function characterArt(char, sprite = 'idle', mood = 'normal', accessory = null) {
     if (!ART[char]) char = 'chiikawa';
-    return `<img class="pet-img mood-${mood}" src="${ART[char].src}" alt="${CHARACTERS[char].name}" draggable="false">`
-      + accessoryOverlayHTML(char, accessory) + moodBadgeHTML(mood);
+    return `<img class="pet-img mood-${mood}" src="${artFor(char, sprite).src}" alt="${CHARACTERS[char].name}" draggable="false">`
+      + accessoryOverlayHTML(char, sprite, accessory) + moodBadgeHTML(mood);
   }
 
-  function mountPet(container, char, mood, accessory) {
+  function mountPet(container, char, sprite, mood, accessory) {
     if (container._puppet) { container._puppet.destroy(); container._puppet = null; }
     container.innerHTML = `<canvas class="pet-canvas" role="img" aria-label="${CHARACTERS[char].name}"></canvas>`
-      + accessoryOverlayHTML(char, accessory) + moodBadgeHTML(mood);
-    const puppet = new PetPuppet(container.querySelector('.pet-canvas'), char, mood);
+      + accessoryOverlayHTML(char, sprite, accessory) + moodBadgeHTML(mood);
+    const puppet = new PetPuppet(container.querySelector('.pet-canvas'), char, sprite, mood);
     container._puppet = puppet;
     return puppet;
   }
@@ -340,7 +408,7 @@
   function renderSelectCards() {
     $('#characterCards').innerHTML = Object.entries(CHARACTERS).map(([id, c]) => `
       <button class="char-card ${selectedChar === id ? 'selected' : ''}" data-char="${id}" style="--card-tint:${c.tint}">
-        <div class="char-card-art">${characterArt(id, 'happy')}</div>
+        <div class="char-card-art">${characterArt(id, 'idle', 'happy')}</div>
         <div class="char-card-name">${c.name}</div>
         <div class="char-card-desc">${c.desc}</div>
         <div class="char-card-tag">${c.tag}</div>
@@ -397,11 +465,18 @@
 
   function getMood() {
     if (state.sleeping) return 'sleep';
-    if (tempMood) return tempMood;
+    if (tempMood === 'eat') return 'eat';
     const s = state.stats;
     if (s.fullness < 18 || s.cleanliness < 18 || s.energy < 15) return 'sad';
     if (s.happiness >= 72 && s.fullness >= 55 && s.cleanliness >= 45) return 'happy';
     return 'normal';
+  }
+
+  function getSprite() {
+    if (state.sleeping) return 'sleep';
+    if (patMood) return 'pat';
+    if (tempMood === 'eat') return 'eat';
+    return 'idle';
   }
 
   function moodInfo() {
@@ -446,7 +521,7 @@
     $('#petNameDisplay').textContent = petName();
     $('#petSpeciesDisplay').textContent = CHARACTERS[state.character].tag;
     $('#petNameCaption').textContent = petName();
-    $('#petAvatarMini').innerHTML = characterArt(state.character, getMood(), state.equipped);
+    $('#petAvatarMini').innerHTML = characterArt(state.character, getSprite(), getMood(), state.equipped);
 
     const dailyDone = state.lastDaily === todayString();
     const daily = $('#dailyBtn');
@@ -457,15 +532,19 @@
 
   function renderPet(force = false) {
     const mood = getMood();
+    const sprite = getSprite();
     const rebuild = force || !mainPuppet || mainPuppet.char !== state.character
       || mainPuppet.accessory !== state.equipped;
-    if (!rebuild && mood === lastMoodRendered) return;
+    if (!rebuild && mood === lastMoodRendered && sprite === lastSpriteRendered) return;
     lastMoodRendered = mood;
+    lastSpriteRendered = sprite;
     if (rebuild) {
-      mainPuppet = mountPet($('#pet'), state.character, mood, state.equipped);
+      mainPuppet = mountPet($('#pet'), state.character, sprite, mood, state.equipped);
       mainPuppet.accessory = state.equipped;
     } else {
+      mainPuppet.setSprite(sprite);
       mainPuppet.setMood(mood);
+      updateAccessoryOverlay($('#pet'), state.character, sprite);
       updateMoodBadge($('#pet'), mood);
     }
   }
@@ -667,7 +746,7 @@
       addXp(8);
       tempMood = 'eat';
       clearTimeout(tempMoodTimer);
-      tempMoodTimer = setTimeout(() => { tempMood = null; lastMoodRendered = ''; renderPet(true); }, 1700);
+      tempMoodTimer = setTimeout(() => { tempMood = null; lastMoodRendered = ''; renderPet(true); renderStats(); }, 1700);
       renderPet(true);
       animatePet('eat', 1800);
       fx(food.emoji, 4);
@@ -691,7 +770,7 @@
     let washPuppet = null;
     const modal = openModal(modalShell('Bubble Bath!', 'Scrub-a-dub-dub, clean little pet.', body),
       () => { if (washPuppet) washPuppet.destroy(); });
-    washPuppet = mountPet(modal.querySelector('.wash-area .pet'), state.character, 'happy', state.equipped);
+    washPuppet = mountPet(modal.querySelector('.wash-area .pet'), state.character, 'idle', 'happy', state.equipped);
     let cleaned = 0;
     const total = spots.length;
 
@@ -747,6 +826,9 @@
     lastPat = now;
     if (state.sleeping) { toast('Shhh... let them rest.'); return; }
     addStat('happiness', 2);
+    patMood = true;
+    clearTimeout(patMoodTimer);
+    patMoodTimer = setTimeout(() => { patMood = false; renderPet(); renderStats(); }, 900);
     animatePet('tapped', 480);
     fx('💕', 3);
     speak(['Hehe! ♡', 'That tickles!', 'More pats please!', '♡ ♡ ♡'][Math.floor(rand(0, 4))], 1500);

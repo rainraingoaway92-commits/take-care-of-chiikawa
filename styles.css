@@ -324,7 +324,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .pet-img.mood-eat { filter: saturate(1.1) brightness(1.03); }
 
 /* Frame-by-frame canvas puppet: the art is drawn in moving slices. */
-.pet-canvas { width: 100%; height: 100%; display: block; }
+.pet-canvas { width: 100%; height: 100%; display: block; object-fit: contain; }
 
 .pet-accessory { position: absolute; pointer-events: none; z-index: 3; animation: accessoryBob 2.6s ease-in-out infinite; }
 .pet-accessory svg { width: 100%; height: 100%; display: block; overflow: visible; filter: drop-shadow(0 3px 3px rgba(100,70,60,.18)); }
