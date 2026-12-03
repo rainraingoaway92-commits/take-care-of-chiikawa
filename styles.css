@@ -505,6 +505,23 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .mg-start p { margin: 0; font-size: 13px; color: var(--text-soft); max-width: 260px; }
 .mg-start .mini-btn { justify-self: center; padding: 11px 26px; font-size: 16px; }
 .mg-pop { position: absolute; font-size: 22px; pointer-events: none; animation: floatUp .6s ease-out forwards; }
+.minigame-area.sky-jump { background: linear-gradient(180deg, #8fd8ff, #eaf9ff 72%, #fff6e4); }
+.minigame-area.sky-hop { background: linear-gradient(180deg, #9ce0ff, #fff4e0); }
+.sky-world { position: absolute; inset: 0; pointer-events: none; }
+.sky-pet { position: absolute; width: 62px; height: 62px; z-index: 2; pointer-events: none; filter: drop-shadow(0 4px 3px rgba(80,130,170,.2)); }
+.sky-pet img { width: 100%; height: 100%; display: block; object-fit: contain; user-select: none; }
+.sky-platform {
+  position: absolute; height: 16px; border-radius: 12px;
+  background: linear-gradient(180deg, #fff, #e8f4ff);
+  box-shadow: 0 4px 0 rgba(120,170,210,.25);
+}
+.sky-platform::before, .sky-platform::after {
+  content: ''; position: absolute; top: -9px; width: 30px; height: 24px;
+  background: #fff; border-radius: 50%;
+}
+.sky-platform::before { left: 12px; }
+.sky-platform::after { right: 14px; }
+.sky-star { position: absolute; font-size: 24px; line-height: 1; filter: drop-shadow(0 2px 2px rgba(0,0,0,.12)); }
 
 /* ---------- WASH GAME ---------- */
 .wash-area {

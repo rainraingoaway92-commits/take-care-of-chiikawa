@@ -90,6 +90,7 @@
       ownedWallpapers: ['cream'],
       wallpaper: 'cream',
       muted: false,
+      musicOn: true,
       lastTick: Date.now(),
       lastDaily: '',
       bestStar: 0,
@@ -174,6 +175,32 @@
     level: () => { [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.1, 0.18, 'triangle', 0.055)); }
   };
   function sound(name) { if (SOUNDS[name]) SOUNDS[name](); }
+
+  const music = new Audio('assets/soundtrack.mp3');
+  music.loop = true;
+  music.preload = 'auto';
+  music.volume = 0.35;
+  let musicStarted = false;
+
+  function startMusic() {
+    if (!state.musicOn || musicStarted) return;
+    musicStarted = true;
+    const played = music.play();
+    if (played && played.catch) played.catch(() => { musicStarted = false; });
+  }
+
+  function syncMusic() {
+    music.muted = !state.musicOn;
+    const btn = $('#musicBtn');
+    if (btn) btn.textContent = state.musicOn ? '🎵' : '🔕';
+    if (state.musicOn) startMusic();
+  }
+
+  function toggleMusic() {
+    state.musicOn = !state.musicOn;
+    syncMusic();
+    saveState();
+  }
 
   /* ------------------------- CHARACTER ART ------------------------- */
 
@@ -842,12 +869,14 @@
 
   const GAMES = [
     {
-      id: 'star', name: 'Star Catch', emoji: '⭐', desc: 'Catch as many falling stars as you can!',
-      items: ['⭐', '🌟', '✨', '🍬'], duration: 18000, spawn: 480, night: false
+      id: 'skyjump', name: 'Sky Jump', emoji: '☁️', kind: 'jump',
+      desc: 'Tap left or right to steer your pet as they bounce up the clouds!',
+      duration: 18000, bestKey: 'bestStar'
     },
     {
-      id: 'balloon', name: 'Balloon Pop', emoji: '🎈', desc: 'Pop balloons, but dodge the bombs!',
-      items: ['🎈', '🎈', '🎈', '🎈', '💣'], duration: 18000, spawn: 520, night: true
+      id: 'skyhop', name: 'Sky Hop', emoji: '🌤️', kind: 'hop',
+      desc: 'Tap left or right to hop up the clouds. Don\'t fall!',
+      duration: 18000, bestKey: 'bestBalloon'
     }
   ];
 
@@ -858,7 +887,7 @@
           <div class="shop-art" style="font-size:46px">${g.emoji}</div>
           <div class="shop-name">${g.name}</div>
           <div class="shop-desc">${g.desc}</div>
-          <span class="price-tag">Best: ${g.id === 'star' ? state.bestStar : state.bestBalloon}</span>
+          <span class="price-tag">Best: ${state[g.bestKey]}</span>
           <button class="mini-btn" data-game="${g.id}">Play!</button>
         </div>`).join('')}</div>`;
     body.querySelectorAll('[data-game]').forEach((b) => b.addEventListener('click', () => {
@@ -868,100 +897,370 @@
     }));
   }
 
-  function startMinigame(game) {
-    const body = `<div class="mg-hud"><span>Score: <b id="mgScore">0</b></span><span>Time: <b id="mgTime">18</b>s</span></div>
-      <div class="minigame-area ${game.night ? 'night' : ''}" id="mgArea">
+  function minigameBody(game, areaClass, inner) {
+    return `<div class="mg-hud"><span>Score: <b id="mgScore">0</b></span><span>Time: <b id="mgTime">${Math.ceil(game.duration / 1000)}</b>s</span></div>
+      <div class="minigame-area ${areaClass}" id="mgArea">${inner}
         <div class="mg-start"><h3>${game.emoji} ${game.name}</h3>
           <p>${game.desc}</p>
           <button class="mini-btn" id="mgBegin">Start!</button>
         </div>
       </div>`;
-    let score = 0;
-    let spawner = null;
+  }
+
+  function finishMinigame(game, score) {
+    const coins = Math.max(6, Math.round(score * 1.6));
+    const joy = clamp(Math.round(score * 1.5), 0, 26);
+    state.coins += coins;
+    addStat('happiness', joy);
+    addXp(score * 3 + 5);
+    state.playCount += 1;
+    const isBest = score > state[game.bestKey];
+    if (isBest) state[game.bestKey] = score;
+    sound('coin');
+    if (isBest && score > 0) confetti();
+    saveState();
+    refreshAll();
+
+    const result = `<div style="text-align:center;padding:8px 0 4px">
+      <div style="font-size:60px">${isBest ? '🏆' : game.emoji}</div>
+      <h2 class="modal-title">${isBest ? 'New best score!' : 'Great job!'}</h2>
+      <p class="modal-sub">You scored <b>${score}</b> points in ${game.name}.</p>
+      <div class="shop-card" style="max-width:240px;margin:0 auto">
+        <div class="shop-name">Rewards earned</div>
+        <div style="display:flex;gap:14px;font-weight:700;font-size:15px">
+          <span>🪙 ${coins}</span><span>💖 +${joy}</span><span>✨ +${score * 3 + 5} XP</span>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="mini-btn grey" data-close-modal>Close</button>
+        <button class="mini-btn" id="mgAgain">Play Again</button>
+      </div>
+    </div>`;
+    const resultModal = openModal(result);
+    resultModal.querySelector('#mgAgain').addEventListener('click', () => startMinigame(game));
+  }
+
+  function startMinigame(game) {
+    if (game.kind === 'jump') startSkyJump(game);
+    else startSkyHop(game);
+  }
+
+  /* Your pet bounces up moving clouds. Tap left or right to steer. */
+  function startSkyJump(game) {
+    const body = minigameBody(game, 'sky-jump', `<div class="sky-world">
+      <div class="sky-pet" id="skyPet">${characterArt(state.character, 'idle')}</div>
+    </div>`);
+    let raf = null;
     let timer = null;
     let countdown = null;
     let running = false;
+    let ended = false;
+    let last = 0;
+    let cameraY = 0;
+    let score = 0;
     let seconds = Math.ceil(game.duration / 1000);
+    let stop = () => {};
 
-    const modal = openModal(modalShell(game.name, 'Tap the items as they fall!', body), () => {
-      clearInterval(spawner); clearInterval(timer); clearInterval(countdown);
-    });
+    const modal = openModal(modalShell(game.name, 'Tap left or right — your pet jumps on their own!', body), () => stop());
     const area = modal.querySelector('#mgArea');
+    const world = modal.querySelector('.sky-world');
+    const petEl = modal.querySelector('#skyPet');
+    const scoreEl = modal.querySelector('#mgScore');
+    const timeEl = modal.querySelector('#mgTime');
     const begin = modal.querySelector('#mgBegin');
+    const W = area.clientWidth || 360;
+    const H = area.clientHeight || 330;
+    const petW = 62;
+    const petH = 62;
+    const gravity = 1050;
+    const jumpV = 560;
+    const pet = { x: W / 2, y: 0, vy: 0 };
+    let targetX = pet.x;
+    let topY = 0;
+    const platforms = [];
 
-    function spawn() {
+    function addPlatform(x, y, w) {
       const el = document.createElement('div');
-      el.className = 'mg-item';
-      el.textContent = game.items[Math.floor(Math.random() * game.items.length)];
-      el.style.left = `${rand(2, 88)}%`;
-      el.style.top = '-50px';
-      el.style.animationDuration = `${rand(2.1, 3.1)}s`;
-      el.addEventListener('animationend', () => el.remove());
-      el.addEventListener('click', () => {
-        if (!running) return;
-        if (el.textContent === '💣') {
-          score = Math.max(0, score - 2);
-          sound('error');
-          modal.querySelector('#mgScore').textContent = score;
-        } else {
-          score += 1;
-          sound('pop');
-          modal.querySelector('#mgScore').textContent = score;
-        }
-        el.remove();
+      el.className = 'sky-platform';
+      el.style.width = `${w}px`;
+      world.appendChild(el);
+      const p = { x, y, w, el };
+      platforms.push(p);
+      return p;
+    }
+
+    function ensurePlatforms() {
+      while (topY < pet.y + H * 1.6) {
+        topY += rand(58, 100);
+        const prev = platforms[platforms.length - 1];
+        const x = clamp((prev ? prev.x : W / 2 - 45) + rand(-110, 110), 6, W - 106);
+        addPlatform(x, topY, rand(76, 104));
+      }
+    }
+
+    function render() {
+      petEl.style.left = `${pet.x - petW / 2}px`;
+      petEl.style.top = `${H - (pet.y - cameraY) - petH}px`;
+      platforms.forEach((p) => {
+        p.el.style.left = `${p.x}px`;
+        p.el.style.top = `${H - (p.y - cameraY)}px`;
       });
-      area.appendChild(el);
     }
 
-    function endGame() {
+    function end() {
+      if (ended) return;
+      stop();
+      finishMinigame(game, score);
+    }
+
+    stop = () => {
       running = false;
-      clearInterval(spawner); clearInterval(timer); clearInterval(countdown);
-      area.querySelectorAll('.mg-item').forEach((i) => i.remove());
-      const coins = Math.max(6, Math.round(score * 1.6));
-      const joy = clamp(Math.round(score * 1.5), 0, 26);
-      state.coins += coins;
-      addStat('happiness', joy);
-      addXp(score * 3 + 5);
-      state.playCount += 1;
-      const key = game.id === 'star' ? 'bestStar' : 'bestBalloon';
-      const isBest = score > state[key];
-      if (isBest) state[key] = score;
-      sound('coin');
-      if (isBest && score > 0) confetti();
-      saveState();
-      refreshAll();
+      ended = true;
+      if (raf) cancelAnimationFrame(raf);
+      clearTimeout(timer);
+      clearInterval(countdown);
+    };
 
-      const result = `<div style="text-align:center;padding:8px 0 4px">
-        <div style="font-size:60px">${isBest ? '🏆' : '🎈'}</div>
-        <h2 class="modal-title">${isBest ? 'New best score!' : 'Great job!'}</h2>
-        <p class="modal-sub">You scored <b>${score}</b> points in ${game.name}.</p>
-        <div class="shop-card" style="max-width:240px;margin:0 auto">
-          <div class="shop-name">Rewards earned</div>
-          <div style="display:flex;gap:14px;font-weight:700;font-size:15px">
-            <span>🪙 ${coins}</span><span>💖 +${joy}</span><span>✨ +${score * 3 + 5} XP</span>
-          </div>
-        </div>
-        <div class="modal-actions">
-          <button class="mini-btn grey" data-close-modal>Close</button>
-          <button class="mini-btn" id="mgAgain">Play Again</button>
-        </div>
-      </div>`;
-      const resultModal = openModal(result);
-      resultModal.querySelector('#mgAgain').addEventListener('click', () => startMinigame(game));
+    function frame(now) {
+      if (!running) return;
+      const dt = Math.min(0.032, (now - last) / 1000 || 0.016);
+      last = now;
+      const prevY = pet.y;
+      pet.vy -= gravity * dt;
+      pet.y += pet.vy * dt;
+      pet.x += (targetX - pet.x) * Math.min(1, dt * 9);
+
+      if (pet.vy <= 0) {
+        for (const p of platforms) {
+          if (prevY >= p.y - 2 && pet.y <= p.y
+            && pet.x + petW / 2 > p.x && pet.x - petW / 2 < p.x + p.w) {
+            pet.y = p.y;
+            pet.vy = jumpV;
+            sound('pop');
+            break;
+          }
+        }
+      }
+
+      cameraY = Math.max(0, pet.y - H * 0.42);
+      score = Math.max(score, Math.floor(pet.y / 10));
+      scoreEl.textContent = score;
+      ensurePlatforms();
+      while (platforms.length > 2 && platforms[0].y < cameraY - 100) {
+        platforms[0].el.remove();
+        platforms.shift();
+      }
+      render();
+      if (pet.y < cameraY - 60) { end(); return; }
+      raf = requestAnimationFrame(frame);
     }
+
+    area.addEventListener('pointerdown', (e) => {
+      if (!running) return;
+      const r = area.getBoundingClientRect();
+      targetX = clamp(e.clientX - r.left, petW / 2, W - petW / 2);
+    });
 
     begin.addEventListener('click', () => {
       begin.closest('.mg-start').remove();
       running = true;
+      last = performance.now();
+      pet.vy = jumpV;
       sound('click');
-      spawn();
-      spawner = setInterval(spawn, game.spawn);
-      timer = setTimeout(endGame, game.duration);
+      raf = requestAnimationFrame(frame);
+      timer = setTimeout(end, game.duration);
       countdown = setInterval(() => {
         seconds -= 1;
-        modal.querySelector('#mgTime').textContent = Math.max(0, seconds);
+        timeEl.textContent = Math.max(0, seconds);
       }, 1000);
     });
+
+    addPlatform(W / 2 - 45, 0, 90);
+    ensurePlatforms();
+    render();
+  }
+
+  /* Your pet hops up the clouds. Tap the left or right side to jump that way. */
+  function startSkyHop(game) {
+    const body = minigameBody(game, 'sky-hop', `<div class="sky-world">
+      <div class="sky-pet" id="skyPet">${characterArt(state.character, 'idle')}</div>
+    </div>`);
+    let raf = null;
+    let timer = null;
+    let countdown = null;
+    let running = false;
+    let ended = false;
+    let last = 0;
+    let cameraY = 0;
+    let score = 0;
+    let seconds = Math.ceil(game.duration / 1000);
+    let stop = () => {};
+
+    const modal = openModal(modalShell(game.name, 'Tap left or right — hop up the clouds and don\'t fall!', body), () => stop());
+    const area = modal.querySelector('#mgArea');
+    const world = modal.querySelector('.sky-world');
+    const petEl = modal.querySelector('#skyPet');
+    const scoreEl = modal.querySelector('#mgScore');
+    const timeEl = modal.querySelector('#mgTime');
+    const begin = modal.querySelector('#mgBegin');
+    const W = area.clientWidth || 360;
+    const H = area.clientHeight || 330;
+    const petW = 58;
+    const petH = 58;
+    const platW = 96;
+    const leftX = clamp(W * 0.27, 8, W - platW * 2 - 16);
+    const rightX = clamp(W * 0.73, platW + 16, W - platW - 8);
+    const gapY = 62;
+    const hopDur = 260;
+    const gravity = 1300;
+    const pet = { x: W / 2, y: 0 };
+    let cameraTarget = 0;
+    let currentRow = 0;
+    let topY = 0;
+    let hopping = false;
+    let hopAnim = null;
+    let falling = false;
+    let fallV = 0;
+    const rows = [];
+
+    function platformEl(x, y, w) {
+      const el = document.createElement('div');
+      el.className = 'sky-platform';
+      el.style.width = `${w}px`;
+      world.appendChild(el);
+      return { x, y, w, el };
+    }
+
+    function addRow(y, left, right) {
+      const row = { y, left: null, right: null };
+      if (left) row.left = platformEl(leftX, y, platW);
+      if (right) row.right = platformEl(rightX, y, platW);
+      rows.push(row);
+      topY = y;
+      return row;
+    }
+
+    function ensureRows() {
+      while (topY < pet.y + H * 1.8) {
+        const both = rows.length < 4 || Math.random() < 0.35;
+        const left = both || Math.random() < 0.5;
+        const right = both || !left;
+        addRow(topY + gapY, left, right);
+      }
+    }
+
+    function render() {
+      petEl.style.left = `${pet.x - petW / 2}px`;
+      petEl.style.top = `${H - (pet.y - cameraY) - petH}px`;
+      rows.forEach((row) => {
+        [row.left, row.right].forEach((p) => {
+          if (!p) return;
+          p.el.style.left = `${p.x}px`;
+          p.el.style.top = `${H - (p.y - cameraY)}px`;
+        });
+      });
+    }
+
+    function doHop(side) {
+      if (!running || hopping || falling) return;
+      const next = rows[currentRow + 1];
+      if (!next) return;
+      const target = side === 'left' ? next.left : next.right;
+      const x = side === 'left' ? leftX + platW / 2 : rightX + platW / 2;
+      hopping = true;
+      hopAnim = {
+        fromX: pet.x, toX: x, fromY: pet.y, toY: next.y,
+        start: performance.now(), ok: !!target
+      };
+      sound(target ? 'pop' : 'error');
+    }
+
+    function keyHop(e) {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      doHop(e.key === 'ArrowLeft' ? 'left' : 'right');
+    }
+
+    function end() {
+      if (ended) return;
+      stop();
+      finishMinigame(game, score);
+    }
+
+    stop = () => {
+      running = false;
+      ended = true;
+      if (raf) cancelAnimationFrame(raf);
+      clearTimeout(timer);
+      clearInterval(countdown);
+      document.removeEventListener('keydown', keyHop);
+    };
+
+    function frame(now) {
+      if (!running) return;
+      const dt = Math.min(0.032, (now - last) / 1000 || 0.016);
+      last = now;
+
+      if (hopping && hopAnim) {
+        const t = clamp((now - hopAnim.start) / hopDur, 0, 1);
+        const ease = t * t * (3 - 2 * t);
+        pet.x = hopAnim.fromX + (hopAnim.toX - hopAnim.fromX) * ease;
+        pet.y = hopAnim.fromY + (hopAnim.toY - hopAnim.fromY) * ease;
+        if (t >= 1) {
+          hopping = false;
+          if (hopAnim.ok) {
+            currentRow += 1;
+            score += 1;
+            scoreEl.textContent = score;
+            sound('coin');
+            ensureRows();
+          } else {
+            falling = true;
+            fallV = 0;
+          }
+          hopAnim = null;
+        }
+      } else if (falling) {
+        fallV -= gravity * dt;
+        pet.y += fallV * dt;
+      }
+
+      cameraTarget = Math.max(0, pet.y - H * 0.34);
+      cameraY += (cameraTarget - cameraY) * Math.min(1, dt * 10);
+      ensureRows();
+      while (rows.length > 5 && rows[0].y < cameraY - 100) {
+        const row = rows.shift();
+        currentRow = Math.max(0, currentRow - 1);
+        [row.left, row.right].forEach((p) => { if (p) p.el.remove(); });
+      }
+      render();
+      if (falling && pet.y < cameraY - 80) { end(); return; }
+      raf = requestAnimationFrame(frame);
+    }
+
+    area.addEventListener('pointerdown', (e) => {
+      const r = area.getBoundingClientRect();
+      doHop(e.clientX - r.left < r.width / 2 ? 'left' : 'right');
+    });
+    document.addEventListener('keydown', keyHop);
+
+    begin.addEventListener('click', () => {
+      begin.closest('.mg-start').remove();
+      running = true;
+      last = performance.now();
+      sound('click');
+      raf = requestAnimationFrame(frame);
+      timer = setTimeout(end, game.duration);
+      countdown = setInterval(() => {
+        seconds -= 1;
+        timeEl.textContent = Math.max(0, seconds);
+      }, 1000);
+    });
+
+    platformEl(W / 2 - 65, 0, 130);
+    rows.push({ y: 0, left: null, right: null });
+    ensureRows();
+    render();
   }
 
   /* ------------------------- SHOP ------------------------- */
@@ -1241,6 +1540,9 @@
       saveState();
       if (!state.muted) sound('pop');
     });
+    $('#musicBtn').addEventListener('click', toggleMusic);
+    document.addEventListener('pointerdown', startMusic);
+    document.addEventListener('keydown', startMusic);
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
@@ -1259,6 +1561,7 @@
   function boot() {
     bindEvents();
     $('#soundBtn').textContent = state.muted ? '🔇' : '🔊';
+    syncMusic();
     if (state.character) {
       selectedChar = state.character;
       $('#selectScreen').classList.remove('active');
