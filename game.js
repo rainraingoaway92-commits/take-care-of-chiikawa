@@ -70,6 +70,10 @@
   ];
 
   const SAVE_KEY = 'take-care-of-chiikawa-save-v1';
+  const TOKEN_KEY = 'take-care-of-chiikawa-token';
+  // When opened straight from disk, talk to the local FastAPI server.
+  // When served by FastAPI itself, use same-origin relative URLs.
+  const API_BASE = location.protocol === 'file:' ? 'http://127.0.0.1:8000' : '';
   const DECAY_STEP = 10; // seconds per decay tick
 
   /* ------------------------- STATE ------------------------- */
@@ -131,9 +135,126 @@
   let modalCleanup = null;
   let lastPat = 0;
   let mainPuppet = null;
+  let account = null;
+  let syncTimer = null;
+  let authMode = 'login';
 
   function saveState() {
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch (e) { /* storage may be disabled */ }
+    syncProfile();
+  }
+
+  /* ------------------------- REST API ------------------------- */
+
+  async function api(path, options = {}) {
+    const token = localStorage.getItem(TOKEN_KEY);
+    const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    let res;
+    try {
+      res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+    } catch (e) {
+      throw new Error('Cannot reach the game server. Run run_server.bat first.');
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = new Error(data.detail || `Request failed (${res.status})`);
+      err.status = res.status;
+      throw err;
+    }
+    return data;
+  }
+
+  function profilePayload() {
+    return {
+      pet_name: petName(),
+      character: state.character,
+      level: state.level,
+      xp: Math.round(state.xp),
+      coins: Math.floor(state.coins),
+      fullness: Math.round(state.stats.fullness),
+      happiness: Math.round(state.stats.happiness),
+      cleanliness: Math.round(state.stats.cleanliness),
+      energy: Math.round(state.stats.energy),
+      best_star: state.bestStar,
+      best_balloon: state.bestBalloon,
+      feed_count: state.feedCount,
+      play_count: state.playCount,
+      last_daily: state.lastDaily || null
+    };
+  }
+
+  function applyProfile(p) {
+    state.character = CHARACTERS[p.character] ? p.character : null;
+    state.name = p.pet_name || (state.character ? CHARACTERS[state.character].name : '');
+    state.level = p.level || 1;
+    state.xp = p.xp || 0;
+    state.coins = p.coins ?? 120;
+    state.stats = {
+      fullness: p.fullness ?? 72,
+      happiness: p.happiness ?? 75,
+      cleanliness: p.cleanliness ?? 78,
+      energy: p.energy ?? 80
+    };
+    state.bestStar = p.best_star || 0;
+    state.bestBalloon = p.best_balloon || 0;
+    state.feedCount = p.feed_count || 0;
+    state.playCount = p.play_count || 0;
+    state.lastDaily = p.last_daily || '';
+    state.lastTick = Date.now();
+    decayAccum = 0;
+  }
+
+  function syncProfile() {
+    if (!account) return;
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => {
+      api('/api/save', { method: 'PUT', body: JSON.stringify(profilePayload()) }).catch(() => {});
+    }, 600);
+  }
+
+  function submitScore(game, score) {
+    if (!account) return;
+    api('/api/highscores', {
+      method: 'POST',
+      body: JSON.stringify({ game_id: game.id, score })
+    }).then((row) => {
+      if (row.score > (state[game.bestKey] || 0)) {
+        state[game.bestKey] = row.score;
+        saveState();
+        refreshGamesSheet();
+      }
+    }).catch(() => {});
+  }
+
+  async function loadAccountProfile() {
+    const me = await api('/api/me');
+    account = { id: me.id, username: me.username, created_at: me.created_at };
+    const hasServerPet = !!(me.profile && me.profile.character);
+    if (!hasServerPet && state.character) {
+      await api('/api/save', { method: 'PUT', body: JSON.stringify(profilePayload()) });
+      toast('Your pet was saved to your account!');
+    } else if (hasServerPet) {
+      applyProfile(me.profile);
+      localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+    }
+    updateAccountUI();
+    refreshAll(true);
+  }
+
+  function showGameScreen(greet) {
+    $('#selectScreen').classList.remove('active');
+    $('#gameScreen').classList.add('active');
+    refreshAll(true);
+    if (greet) speak(greet, 2400);
+  }
+
+  function updateAccountUI() {
+    const label = account ? account.username : 'Sign in / Create account';
+    const top = $('#accountBtn');
+    if (top) top.title = account ? `${label} — signed in` : 'Sign in / Create account';
+    const selectLabel = $('#accountLabelSelect');
+    if (selectLabel) selectLabel.textContent = label;
   }
 
   /* ------------------------- AUDIO ------------------------- */
@@ -417,9 +538,10 @@
 
   function mountPet(container, char, sprite, mood, accessory) {
     if (container._puppet) { container._puppet.destroy(); container._puppet = null; }
-    container.innerHTML = `<canvas class="pet-canvas" role="img" aria-label="${CHARACTERS[char].name}"></canvas>`
+    const label = CHARACTERS[char] ? CHARACTERS[char].name : 'Pet';
+    container.innerHTML = `<canvas class="pet-canvas" role="img" aria-label="${label}"></canvas>`
       + accessoryOverlayHTML(char, sprite, accessory) + moodBadgeHTML(mood);
-    const puppet = new PetPuppet(container.querySelector('.pet-canvas'), char, sprite, mood);
+    const puppet = new PetPuppet(container.querySelector('.pet-canvas'), CHARACTERS[char] ? char : 'chiikawa', sprite, mood);
     container._puppet = puppet;
     return puppet;
   }
@@ -478,7 +600,9 @@
     sound('level');
   }
 
-  function petName() { return state.name || CHARACTERS[state.character].name; }
+  function petName() {
+    return state.name || (state.character ? CHARACTERS[state.character].name : 'Chiikawa');
+  }
 
   function showSelectScreen() {
     $('#gameScreen').classList.remove('active');
@@ -546,7 +670,7 @@
     $('#levelNum').textContent = state.level;
     $('#xpFill').style.width = `${clamp(state.xp / xpNeeded() * 100, 0, 100)}%`;
     $('#petNameDisplay').textContent = petName();
-    $('#petSpeciesDisplay').textContent = CHARACTERS[state.character].tag;
+    $('#petSpeciesDisplay').textContent = state.character ? CHARACTERS[state.character].tag : '';
     $('#petNameCaption').textContent = petName();
     $('#petAvatarMini').innerHTML = characterArt(state.character, getSprite(), getMood(), state.equipped);
 
@@ -889,12 +1013,46 @@
           <div class="shop-desc">${g.desc}</div>
           <span class="price-tag">Best: ${state[g.bestKey]}</span>
           <button class="mini-btn" data-game="${g.id}">Play!</button>
-        </div>`).join('')}</div>`;
+        </div>`).join('')}</div>
+      <h3 class="subheading">🏆 Global high scores</h3>
+      <div class="leaderboard" id="leaderboardList">Loading...</div>`;
     body.querySelectorAll('[data-game]').forEach((b) => b.addEventListener('click', () => {
       if (!canAct()) { closeSheet(); return; }
       closeSheet();
       startMinigame(GAMES.find((g) => g.id === b.dataset.game));
     }));
+    loadLeaderboard(body);
+  }
+
+  function refreshGamesSheet() {
+    const sheet = $('#sheet');
+    const body = $('#sheetBody');
+    if (sheet && sheet.classList.contains('show') && currentTab === 'games' && body) {
+      renderGamesSheet(body);
+    }
+  }
+
+  async function loadLeaderboard(body) {
+    const el = body.querySelector('#leaderboardList');
+    if (!el) return;
+    if (!account) {
+      el.innerHTML = '<p class="section-note">Sign in to save your scores and see the global leaderboard.</p>';
+      return;
+    }
+    try {
+      const [jump, hop] = await Promise.all([
+        api('/api/leaderboard?game_id=skyjump&limit=5'),
+        api('/api/leaderboard?game_id=skyhop&limit=5')
+      ]);
+      const list = (title, emoji, rows) => `<div class="lb-col"><h4>${emoji} ${title}</h4>
+        ${rows.length
+          ? rows.map((r) => `<div class="lb-row"><span>${r.rank}. ${esc(r.username)}</span><b>${r.score}</b></div>`).join('')
+          : '<div class="lb-row empty">No scores yet — be the first!</div>'}
+      </div>`;
+      el.innerHTML = `<div class="lb-cols">${list('Sky Jump', '☁️', jump)}${list('Sky Hop', '🌤️', hop)}</div>`;
+    } catch (e) {
+      el.innerHTML = '<p class="section-note">Leaderboard is unavailable right now.</p>';
+    }
   }
 
   function minigameBody(game, areaClass, inner) {
@@ -916,6 +1074,7 @@
     state.playCount += 1;
     const isBest = score > state[game.bestKey];
     if (isBest) state[game.bestKey] = score;
+    submitScore(game, score);
     sound('coin');
     if (isBest && score > 0) confetti();
     saveState();
@@ -1379,6 +1538,130 @@
     }));
   }
 
+  /* ------------------------- PLAYER ACCOUNT ------------------------- */
+
+  function openAccount() {
+    if (account) { openProfile(); return; }
+    authMode = 'login';
+    const body = `<div class="auth-box">
+      <div class="auth-tabs">
+        <button class="mini-btn" id="authTabLogin">Sign in</button>
+        <button class="mini-btn grey" id="authTabRegister">Create account</button>
+      </div>
+      <label class="auth-field">Username
+        <input class="name-input" id="authUser" maxlength="32" autocomplete="username" placeholder="your name" />
+      </label>
+      <label class="auth-field">Password
+        <input class="name-input" id="authPass" type="password" maxlength="72" autocomplete="current-password" placeholder="••••••" />
+      </label>
+      <button class="mini-btn green" id="authSubmit">Sign in</button>
+      <p class="section-note" id="authNote">An account saves your pet and high scores online. You can still play without one.</p>
+    </div>`;
+    const modal = openModal(modalShell('👤 Player account', 'Keep your pet and best scores safe.', body));
+    const note = modal.querySelector('#authNote');
+    const submit = modal.querySelector('#authSubmit');
+    const loginTab = modal.querySelector('#authTabLogin');
+    const registerTab = modal.querySelector('#authTabRegister');
+
+    const setMode = (mode) => {
+      authMode = mode;
+      submit.textContent = mode === 'login' ? 'Sign in' : 'Create account';
+      loginTab.className = `mini-btn ${mode === 'login' ? '' : 'grey'}`;
+      registerTab.className = `mini-btn ${mode === 'register' ? '' : 'grey'}`;
+      note.textContent = mode === 'login'
+        ? 'Welcome back! Your saved pet and scores will load.'
+        : 'Choose a username and password. Your current pet becomes your saved pet.';
+    };
+    loginTab.addEventListener('click', () => setMode('login'));
+    registerTab.addEventListener('click', () => setMode('register'));
+
+    const doAuth = async () => {
+      const username = modal.querySelector('#authUser').value.trim();
+      const password = modal.querySelector('#authPass').value;
+      if (!username || !password) { note.textContent = 'Please enter a username and password.'; return; }
+      submit.disabled = true;
+      note.textContent = 'Connecting...';
+      try {
+        const data = await api(`/api/auth/${authMode === 'login' ? 'login' : 'register'}`, {
+          method: 'POST',
+          body: JSON.stringify({ username, password })
+        });
+        localStorage.setItem(TOKEN_KEY, data.token);
+        note.textContent = 'Account ready! Loading your pet...';
+        await loadAccountProfile();
+        closeModal(true);
+        updateAccountUI();
+        sound('level');
+        toast(`👤 Signed in as ${account.username}`);
+        if (state.character) showGameScreen(`Welcome back, ${esc(account.username)}! ♡`);
+      } catch (e) {
+        note.textContent = e.message || 'Could not connect to the server.';
+        toast(e.message || 'Could not connect to the server.');
+        sound('error');
+      } finally {
+        submit.disabled = false;
+      }
+    };
+    submit.addEventListener('click', doAuth);
+    modal.querySelector('#authPass').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') doAuth();
+    });
+  }
+
+  function openProfile() {
+    if (!account) { openAccount(); return; }
+    const body = `<div class="profile-box">
+      <div class="profile-head">
+        <div class="profile-avatar">👤</div>
+        <div><div class="profile-name">${esc(account.username)}</div>
+        <div class="profile-sub">Player account · saved online</div></div>
+      </div>
+      <div class="profile-grid">
+        <div><span>Pet</span><b>${esc(petName())}</b></div>
+        <div><span>Level</span><b>${state.level}</b></div>
+        <div><span>Coins</span><b>🪙 ${Math.floor(state.coins)}</b></div>
+        <div><span>Character</span><b>${esc(state.character ? CHARACTERS[state.character].name : '—')}</b></div>
+        <div><span>☁️ Sky Jump best</span><b>${state.bestStar}</b></div>
+        <div><span>🌤️ Sky Hop best</span><b>${state.bestBalloon}</b></div>
+        <div><span>Meals served</span><b>${state.feedCount}</b></div>
+        <div><span>Games played</span><b>${state.playCount}</b></div>
+      </div>
+      <div class="modal-actions">
+        <button class="mini-btn green" id="syncNow">Sync now</button>
+        <button class="mini-btn grey" id="logoutBtn">Log out</button>
+      </div>
+    </div>`;
+    const modal = openModal(modalShell('My profile', 'Your pet profile and high scores, stored in the database.', body));
+
+    modal.querySelector('#syncNow').addEventListener('click', async () => {
+      const btn = modal.querySelector('#syncNow');
+      btn.disabled = true;
+      try {
+        const jobs = [api('/api/save', { method: 'PUT', body: JSON.stringify(profilePayload()) })];
+        if (state.bestStar > 0) jobs.push(api('/api/highscores', { method: 'POST', body: JSON.stringify({ game_id: 'skyjump', score: state.bestStar }) }));
+        if (state.bestBalloon > 0) jobs.push(api('/api/highscores', { method: 'POST', body: JSON.stringify({ game_id: 'skyhop', score: state.bestBalloon }) }));
+        await Promise.all(jobs);
+        toast('✅ Profile synced!');
+        sound('coin');
+        closeModal(true);
+      } catch (e) {
+        toast(e.message || 'Sync failed.');
+        btn.disabled = false;
+      }
+    });
+
+    modal.querySelector('#logoutBtn').addEventListener('click', async () => {
+      try { await api('/api/auth/logout', { method: 'POST' }); } catch (e) { /* offline */ }
+      localStorage.removeItem(TOKEN_KEY);
+      account = null;
+      updateAccountUI();
+      closeModal(true);
+      toast('Signed out. Your pet stays saved on this device.');
+      sound('click');
+      refreshGamesSheet();
+    });
+  }
+
   /* ------------------------- DAILY GIFT / SETTINGS ------------------------- */
 
   function todayString() {
@@ -1451,10 +1734,13 @@
           <button class="mini-btn" id="confirmReset">Yes, reset</button>
         </div></div>`;
       openModal(confirmHtml);
-      $('#confirmReset').addEventListener('click', () => {
+      $('#confirmReset').addEventListener('click', async () => {
         localStorage.removeItem(SAVE_KEY);
         state = freshState();
         selectedChar = null;
+        if (account) {
+          try { await api('/api/save', { method: 'DELETE' }); } catch (e) { /* server offline */ }
+        }
         closeModal(true);
         showSelectScreen();
         toast('Game has been reset.');
@@ -1534,6 +1820,9 @@
     $('#renameBtn').addEventListener('click', rename);
     $('#dailyBtn').addEventListener('click', claimDaily);
     $('#settingsBtn').addEventListener('click', openSettings);
+    $('#accountBtn').addEventListener('click', openAccount);
+    const accSel = $('#accountBtnSelect');
+    if (accSel) accSel.addEventListener('click', openAccount);
     $('#soundBtn').addEventListener('click', () => {
       state.muted = !state.muted;
       $('#soundBtn').textContent = state.muted ? '🔇' : '🔊';
@@ -1558,16 +1847,35 @@
 
   /* ------------------------- BOOT ------------------------- */
 
-  function boot() {
+  async function boot() {
     bindEvents();
     $('#soundBtn').textContent = state.muted ? '🔇' : '🔊';
     syncMusic();
+    updateAccountUI();
+    renderSelectCards();
+
+    const token = localStorage.getItem(TOKEN_KEY);
+    if (token) {
+      try {
+        await loadAccountProfile();
+        updateAccountUI();
+        if (state.character) {
+          selectedChar = state.character;
+          showGameScreen(`Hi again, ${petName()}! ♡`);
+          return;
+        }
+      } catch (e) {
+        if (e.status === 401) {
+          localStorage.removeItem(TOKEN_KEY);
+          account = null;
+          updateAccountUI();
+        }
+      }
+    }
+
     if (state.character) {
       selectedChar = state.character;
-      $('#selectScreen').classList.remove('active');
-      $('#gameScreen').classList.add('active');
-      refreshAll(true);
-      speak(`Hi again, ${petName()}! ♡`, 2400);
+      showGameScreen(`Hi again, ${petName()}! ♡`);
     } else {
       renderSelectCards();
     }
