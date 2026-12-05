@@ -71,9 +71,24 @@
 
   const SAVE_KEY = 'take-care-of-chiikawa-save-v1';
   const TOKEN_KEY = 'take-care-of-chiikawa-token';
-  // When opened straight from disk, talk to the local FastAPI server.
-  // When served by FastAPI itself, use same-origin relative URLs.
-  const API_BASE = location.protocol === 'file:' ? 'http://127.0.0.1:8000' : '';
+
+  // Where the FastAPI server lives.
+  // - Opened from disk (file://) -> localhost:8000
+  // - Served by FastAPI on port 8000 -> same origin (relative URLs)
+  // - Served by any other static dev server (Live Server, etc.) -> localhost:8000,
+  //   otherwise POSTs like /api/auth/register get a 405 from the static server.
+  // A manual override can be saved as: localStorage['chiikawa_api_base'] = 'http://127.0.0.1:8000'
+  function resolveApiBase() {
+    try {
+      const override = localStorage.getItem('chiikawa_api_base');
+      if (override) return override.replace(/\/+$/, '');
+    } catch (e) { /* storage may be disabled */ }
+    if (location.protocol === 'file:') return 'http://127.0.0.1:8000';
+    const localHost = ['127.0.0.1', 'localhost', '::1', '[::1]'].includes(location.hostname);
+    if (localHost && (location.port === '8000' || location.port === '')) return '';
+    return 'http://127.0.0.1:8000';
+  }
+  let API_BASE = resolveApiBase();
   const DECAY_STEP = 10; // seconds per decay tick
 
   /* ------------------------- STATE ------------------------- */
@@ -146,23 +161,41 @@
 
   /* ------------------------- REST API ------------------------- */
 
-  async function api(path, options = {}) {
-    const token = localStorage.getItem(TOKEN_KEY);
+  async function requestApi(base, path, options, token) {
     const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
     if (token) headers.Authorization = `Bearer ${token}`;
     let res;
     try {
-      res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+      res = await fetch(`${base}${path}`, { ...options, headers });
     } catch (e) {
       throw new Error('Cannot reach the game server. Run run_server.bat first.');
     }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      const err = new Error(data.detail || `Request failed (${res.status})`);
+      const detail = typeof data.detail === 'string' ? data.detail : null;
+      const err = new Error(detail || `Request failed (${res.status})`);
       err.status = res.status;
       throw err;
     }
     return data;
+  }
+
+  async function api(path, options = {}) {
+    const token = localStorage.getItem(TOKEN_KEY);
+    try {
+      return await requestApi(API_BASE, path, options, token);
+    } catch (e) {
+      // A static dev server answers API paths with 404/405/501. Retry against
+      // the FastAPI server (this is what fixes "405 Method Not Allowed").
+      if (API_BASE === '' && [404, 405, 501].includes(e.status)) {
+        API_BASE = 'http://127.0.0.1:8000';
+        return requestApi(API_BASE, path, options, token);
+      }
+      if (e.status === 405) {
+        throw new Error('This page is not being served by the game API. Open http://127.0.0.1:8000 (run run_server.bat) and try again.');
+      }
+      throw e;
+    }
   }
 
   function profilePayload() {

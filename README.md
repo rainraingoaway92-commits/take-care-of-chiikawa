@@ -32,6 +32,21 @@ Built with plain HTML, CSS and JavaScript — no installation or build step need
 
 Use the ⚙️ button to rename your pet, toggle sound, switch characters, or reset the game.
 
+### Online accounts
+
+Registration and sign-in require the FastAPI backend and a running MySQL server. Install
+the packages in `backend/requirements.txt`, configure the database with the `CHIIKAWA_DB_*`
+environment variables if needed, then run `run_server.bat`. Open the game at
+`http://127.0.0.1:8000` (or use a local preview; it will send API requests to port 8000).
+Opening the page by itself does not start the backend.
+
+**Troubleshooting "405 Method Not Allowed" when registering:** the page was served by a
+static preview server (for example Live Server) instead of FastAPI, so `POST /api/auth/register`
+hit the static server. The game now detects this and sends API calls to `http://127.0.0.1:8000`
+automatically. Make sure `run_server.bat` is running, then open `http://127.0.0.1:8000`
+(preferred) or your preview URL. If you use a different API host/port, set it once in the
+browser console: `localStorage.chiikawa_api_base = 'http://127.0.0.1:8000'`.
+
 ## Files
 
 - `index.html` — page structure
