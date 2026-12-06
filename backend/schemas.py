@@ -31,6 +31,8 @@ class PetProfileOut(BaseModel):
     energy: int
     best_star: int
     best_balloon: int
+    best_cloud: int = 0
+    best_food: int = 0
     feed_count: int
     play_count: int
     last_daily: Optional[str] = None
@@ -43,6 +45,21 @@ class PlayerOut(BaseModel):
     created_at: datetime
     profile: PetProfileOut
     high_scores: list[HighScoreOut]
+
+
+class NeighborPetOut(BaseModel):
+    """Public pet info shown when visiting another player."""
+
+    player_id: int
+    username: str
+    pet_name: str
+    character: Optional[str] = None
+    level: int
+    fullness: int
+    happiness: int
+    cleanliness: int
+    energy: int
+    updated_at: datetime
 
 
 class AuthResponse(BaseModel):
@@ -64,6 +81,8 @@ class SaveIn(BaseModel):
     energy: int = Field(default=80, ge=0, le=100)
     best_star: int = Field(default=0, ge=0)
     best_balloon: int = Field(default=0, ge=0)
+    best_cloud: int = Field(default=0, ge=0)
+    best_food: int = Field(default=0, ge=0)
     feed_count: int = Field(default=0, ge=0)
     play_count: int = Field(default=0, ge=0)
     last_daily: Optional[str] = Field(default=None, max_length=16)

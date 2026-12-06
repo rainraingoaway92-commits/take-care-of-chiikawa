@@ -48,3 +48,22 @@ def init_db():
     from . import models  # noqa: F401  (registers the tables)
 
     Base.metadata.create_all(bind=engine)
+    _add_missing_columns()
+
+
+def _add_missing_columns():
+    """Add newly introduced pet_saves columns to a database created by an older version."""
+    from sqlalchemy import inspect
+
+    inspector = inspect(engine)
+    if "pet_saves" not in inspector.get_table_names():
+        return
+    existing = {column["name"] for column in inspector.get_columns("pet_saves")}
+    additions = {
+        "best_cloud": "INT NOT NULL DEFAULT 0",
+        "best_food": "INT NOT NULL DEFAULT 0",
+    }
+    with engine.begin() as conn:
+        for name, ddl in additions.items():
+            if name not in existing:
+                conn.execute(text(f"ALTER TABLE pet_saves ADD COLUMN {name} {ddl}"))

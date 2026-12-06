@@ -50,6 +50,8 @@ class PetSave(Base):
     energy = Column(Integer, nullable=False, default=80)
     best_star = Column(Integer, nullable=False, default=0)  # Sky Jump
     best_balloon = Column(Integer, nullable=False, default=0)  # Sky Hop
+    best_cloud = Column(Integer, nullable=False, default=0)  # Cloud Pass
+    best_food = Column(Integer, nullable=False, default=0)  # Food Drop
     feed_count = Column(Integer, nullable=False, default=0)
     play_count = Column(Integer, nullable=False, default=0)
     last_daily = Column(String(16), nullable=True)
@@ -66,7 +68,7 @@ class HighScore(Base):
 
     id = Column(Integer, primary_key=True)
     player_id = Column(Integer, ForeignKey("players.id"), nullable=False, index=True)
-    game_id = Column(String(32), nullable=False)  # e.g. skyjump, skyhop
+    game_id = Column(String(32), nullable=False)  # skyjump, skyhop, cloudpass, fooddrop
     score = Column(Integer, nullable=False, default=0)
     achieved_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 

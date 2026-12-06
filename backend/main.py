@@ -39,6 +39,9 @@ app.add_middleware(
 
 init_db()
 
+# Supported minigame ids for high-score submission and leaderboards.
+GAME_IDS = {"skyjump", "skyhop", "cloudpass", "fooddrop"}
+
 # --- auth helpers (stdlib only; no extra dependency needed) ---
 
 _PW_ITERATIONS = 120_000
@@ -104,6 +107,8 @@ def _player_out(player: models.Player, db: Session) -> schemas.PlayerOut:
             energy=save.energy,
             best_star=save.best_star,
             best_balloon=save.best_balloon,
+            best_cloud=save.best_cloud,
+            best_food=save.best_food,
             feed_count=save.feed_count,
             play_count=save.play_count,
             last_daily=save.last_daily,
@@ -204,6 +209,8 @@ def save(payload: schemas.SaveIn, player: models.Player = Depends(current_player
     row.energy = payload.energy
     row.best_star = payload.best_star
     row.best_balloon = payload.best_balloon
+    row.best_cloud = payload.best_cloud
+    row.best_food = payload.best_food
     row.feed_count = payload.feed_count
     row.play_count = payload.play_count
     row.last_daily = payload.last_daily
@@ -231,7 +238,7 @@ def submit_highscore(
     db: Session = Depends(get_db),
 ):
     game_id = payload.game_id.strip().lower()
-    if game_id not in {"skyjump", "skyhop"}:
+    if game_id not in GAME_IDS:
         raise HTTPException(status_code=400, detail="Unknown game_id")
     row = (
         db.query(models.HighScore)
@@ -260,11 +267,46 @@ def my_highscores(player: models.Player = Depends(current_player), db: Session =
     return [schemas.HighScoreOut.model_validate(r) for r in rows]
 
 
+@app.get("/api/pets", response_model=list[schemas.NeighborPetOut])
+def neighbor_pets(
+    limit: int = 24,
+    player: models.Player = Depends(current_player),
+    db: Session = Depends(get_db),
+):
+    """Other players' pets, newest first, for the Activity > Visit feature."""
+    rows = (
+        db.query(models.PetSave, models.Player.username)
+        .join(models.Player, models.PetSave.player_id == models.Player.id)
+        .filter(
+            models.PetSave.player_id != player.id,
+            models.PetSave.character.isnot(None),
+        )
+        .order_by(models.PetSave.updated_at.desc())
+        .limit(min(max(limit, 1), 50))
+        .all()
+    )
+    return [
+        schemas.NeighborPetOut(
+            player_id=save.player_id,
+            username=username,
+            pet_name=save.pet_name,
+            character=save.character,
+            level=save.level,
+            fullness=save.fullness,
+            happiness=save.happiness,
+            cleanliness=save.cleanliness,
+            energy=save.energy,
+            updated_at=save.updated_at,
+        )
+        for save, username in rows
+    ]
+
+
 @app.get("/api/leaderboard")
 def leaderboard(game_id: str, limit: int = 10, db: Session = Depends(get_db)):
     """Global best scores for one minigame (useful for the Games sheet)."""
     game_id = game_id.strip().lower()
-    if game_id not in {"skyjump", "skyhop"}:
+    if game_id not in GAME_IDS:
         raise HTTPException(status_code=400, detail="Unknown game_id")
     rows = (
         db.query(models.HighScore, models.Player.username)

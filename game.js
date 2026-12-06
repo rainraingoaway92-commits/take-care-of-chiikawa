@@ -114,6 +114,8 @@
       lastDaily: '',
       bestStar: 0,
       bestBalloon: 0,
+      bestCloud: 0,
+      bestFood: 0,
       feedCount: 0,
       playCount: 0
     };
@@ -211,6 +213,8 @@
       energy: Math.round(state.stats.energy),
       best_star: state.bestStar,
       best_balloon: state.bestBalloon,
+      best_cloud: state.bestCloud,
+      best_food: state.bestFood,
       feed_count: state.feedCount,
       play_count: state.playCount,
       last_daily: state.lastDaily || null
@@ -231,6 +235,8 @@
     };
     state.bestStar = p.best_star || 0;
     state.bestBalloon = p.best_balloon || 0;
+    state.bestCloud = p.best_cloud || 0;
+    state.bestFood = p.best_food || 0;
     state.feedCount = p.feed_count || 0;
     state.playCount = p.play_count || 0;
     state.lastDaily = p.last_daily || '';
@@ -386,15 +392,15 @@
     },
     usagi: {
       idle: { src: 'assets/usagi.png', w: 234, h: 332, bbox: [5, 6, 227, 324] },
-      eat: { src: 'assets/usagi_eat.png', w: 1536, h: 1567, bbox: [278, 73, 1311, 1497] },
-      sleep: { src: 'assets/usagi_sleep.png', w: 735, h: 724, bbox: [120, 266, 557, 558] },
-      pat: { src: 'assets/usagi_pat.png', w: 736, h: 736, bbox: [198, 98, 536, 630] }
+      eat: { src: 'assets/usagi_eat.jpeg', w: 1536, h: 1567, bbox: [278, 73, 1311, 1497] },
+      sleep: { src: 'assets/usagi_sleep.jpeg', w: 735, h: 724, bbox: [120, 266, 557, 558] },
+      pat: { src: 'assets/usagi_pat.jpeg', w: 736, h: 736, bbox: [198, 98, 536, 630] }
     },
     hachiware: {
       idle: { src: 'assets/hachiware.png', w: 254, h: 294, bbox: [6, 0, 250, 287] },
       eat: { src: 'assets/hachiware_eat.png', w: 1428, h: 1598, bbox: [186, 69, 1222, 1354] },
-      sleep: { src: 'assets/hachiware_sleep.png', w: 1536, h: 1395, bbox: [263, 373, 1239, 1233] },
-      pat: { src: 'assets/hachiware_pat.png', w: 736, h: 736, bbox: [149, 142, 549, 624] }
+      sleep: { src: 'assets/hachiware_sleep.jpeg', w: 1536, h: 1395, bbox: [263, 373, 1239, 1233] },
+      pat: { src: 'assets/hachiware_pat.jpeg', w: 736, h: 736, bbox: [149, 142, 549, 624] }
     }
   };
   const MOOD_BADGE = { happy: '✨', sad: '🥺', eat: '😋' };
@@ -908,6 +914,113 @@
     $('#sheetBackdrop').classList.remove('show');
   }
 
+  /* ------------------------- VISIT FRIENDS ------------------------- */
+
+  const VISIT_LINES = [
+    'Hi! Thanks for visiting me ♡',
+    'Hehe, that tickles!',
+    'Let\'s be friends!',
+    'I\'m so happy you came by!',
+    'Come play again soon, okay?'
+  ];
+
+  async function openVisits() {
+    if (!account) {
+      toast('Sign in to visit other players\' pets.');
+      openAccount();
+      return;
+    }
+    const loading = openModal(modalShell('🏡 Pet Neighborhood', 'Looking for other players...',
+      '<div class="visit-loading">Fetching pets...</div>'));
+    let pets;
+    try {
+      pets = await api('/api/pets');
+    } catch (e) {
+      if (!loading.isConnected) return;
+      if (e.status === 401) {
+        localStorage.removeItem(TOKEN_KEY);
+        account = null;
+        updateAccountUI();
+        toast('Please sign in again.');
+        openAccount();
+        return;
+      }
+      openModal(modalShell('🏡 Pet Neighborhood', 'The neighborhood is quiet right now.',
+        `<div class="visit-empty">${esc(e.message || 'Could not load pets. Please try again.')}</div>
+        <div class="modal-actions"><button class="mini-btn grey" data-close-modal>Close</button></div>`));
+      return;
+    }
+    if (!loading.isConnected) return;
+    renderVisitList(pets);
+  }
+
+  function renderVisitList(pets) {
+    const cards = pets.map((p) => {
+      const char = CHARACTERS[p.character] ? p.character : 'chiikawa';
+      return `<button class="visit-card" data-visit="${p.player_id}">
+        <span class="visit-thumb"><img src="${artFor(char, 'idle').src}" alt="" draggable="false"></span>
+        <span class="visit-name">${esc(p.pet_name || 'Pet')}</span>
+        <span class="visit-owner">by ${esc(p.username)}</span>
+        <span class="visit-level">Level ${p.level}</span>
+      </button>`;
+    }).join('');
+    const modal = openModal(modalShell('🏡 Pet Neighborhood',
+      pets.length ? 'Visit a pet and say hello. Every pet loves a friendly face!' : 'No other pets have moved in yet.',
+      `<div class="visit-toolbar"><span>${pets.length} pet${pets.length === 1 ? '' : 's'} nearby</span>
+        <button class="mini-btn grey" id="visitRefresh">Refresh</button></div>
+      ${pets.length ? `<div class="visit-grid">${cards}</div>` : '<div class="visit-empty">Invite a friend to create an account and play, then their pet will show up here!</div>'}
+      <p class="visit-note">Visiting is just for saying hi — their pet\'s stats stay safe.</p>`));
+
+    modal.querySelectorAll('[data-visit]').forEach((btn) => btn.addEventListener('click', () => {
+      const pet = pets.find((p) => String(p.player_id) === btn.dataset.visit);
+      if (pet) openVisitPet(pet);
+    }));
+    modal.querySelector('#visitRefresh').addEventListener('click', () => openVisits());
+  }
+
+  function openVisitPet(pet) {
+    const char = CHARACTERS[pet.character] ? pet.character : 'chiikawa';
+    const mood = pet.happiness < 35 ? 'sad' : 'happy';
+    const statRows = STATS.map((s) => {
+      const value = clamp(Math.round(pet[s.key] ?? 0), 0, 100);
+      return `<div class="visit-stat">
+        <div class="visit-stat-top"><span>${s.icon} ${s.name}</span><b>${value}</b></div>
+        <div class="stat-track"><div class="stat-fill" style="width:${value}%;background:${s.color}"></div></div>
+      </div>`;
+    }).join('');
+
+    const body = `<div class="visit-room">
+        <div class="visit-room-deco">☁️ ✨ ☁️</div>
+        <div class="visit-pet" id="visitPet"></div>
+        <div class="visit-say" id="visitSay">Hi! Thanks for visiting me ♡</div>
+      </div>
+      <div class="visit-stats">${statRows}</div>
+      <div class="modal-actions">
+        <button class="mini-btn green" id="visitPat">💕 Say hi</button>
+        <button class="mini-btn grey" id="visitBack">‹ All pets</button>
+      </div>
+      <p class="visit-note">Pet sitting with ${esc(pet.username)} · Level ${pet.level}</p>`;
+
+    let puppet = null;
+    const modal = openModal(modalShell(`${esc(pet.pet_name || 'Pet')}'s home`,
+      `A cozy visit with ${esc(pet.username)}'s little friend.`, body),
+      () => { if (puppet) puppet.destroy(); });
+    puppet = mountPet(modal.querySelector('#visitPet'), char, 'idle', mood);
+
+    let line = 0;
+    modal.querySelector('#visitPat').addEventListener('click', () => {
+      puppet.trigger('tapped');
+      const say = modal.querySelector('#visitSay');
+      say.textContent = VISIT_LINES[line % VISIT_LINES.length];
+      line += 1;
+      say.classList.remove('pop');
+      void say.offsetWidth;
+      say.classList.add('pop');
+      sound('pop');
+    });
+    modal.querySelector('#visitBack').addEventListener('click', () => openVisits());
+  }
+
   /* ------------------------- FEED ------------------------- */
 
   function openFeed() {
@@ -1034,6 +1147,16 @@
       id: 'skyhop', name: 'Sky Hop', emoji: '🌤️', kind: 'hop',
       desc: 'Tap left or right to hop up the clouds. Don\'t fall!',
       duration: 18000, bestKey: 'bestBalloon'
+    },
+    {
+      id: 'cloudpass', name: 'Cloud Pass', emoji: '🌥️', kind: 'cloud',
+      desc: 'Tap to flap and slip through the cloud gates. How far can you fly?',
+      duration: 20000, bestKey: 'bestCloud'
+    },
+    {
+      id: 'fooddrop', name: 'Food Drop', emoji: '🍎', kind: 'food',
+      desc: 'Slide left and right to catch the falling snacks — watch out for bombs!',
+      duration: 20000, bestKey: 'bestFood'
     }
   ];
 
@@ -1073,16 +1196,18 @@
       return;
     }
     try {
-      const [jump, hop] = await Promise.all([
+      const [jump, hop, cloud, food] = await Promise.all([
         api('/api/leaderboard?game_id=skyjump&limit=5'),
-        api('/api/leaderboard?game_id=skyhop&limit=5')
+        api('/api/leaderboard?game_id=skyhop&limit=5'),
+        api('/api/leaderboard?game_id=cloudpass&limit=5'),
+        api('/api/leaderboard?game_id=fooddrop&limit=5')
       ]);
       const list = (title, emoji, rows) => `<div class="lb-col"><h4>${emoji} ${title}</h4>
         ${rows.length
           ? rows.map((r) => `<div class="lb-row"><span>${r.rank}. ${esc(r.username)}</span><b>${r.score}</b></div>`).join('')
           : '<div class="lb-row empty">No scores yet — be the first!</div>'}
       </div>`;
-      el.innerHTML = `<div class="lb-cols">${list('Sky Jump', '☁️', jump)}${list('Sky Hop', '🌤️', hop)}</div>`;
+      el.innerHTML = `<div class="lb-cols">${list('Sky Jump', '☁️', jump)}${list('Sky Hop', '🌤️', hop)}${list('Cloud Pass', '🌥️', cloud)}${list('Food Drop', '🍎', food)}</div>`;
     } catch (e) {
       el.innerHTML = '<p class="section-note">Leaderboard is unavailable right now.</p>';
     }
@@ -1134,7 +1259,9 @@
 
   function startMinigame(game) {
     if (game.kind === 'jump') startSkyJump(game);
-    else startSkyHop(game);
+    else if (game.kind === 'hop') startSkyHop(game);
+    else if (game.kind === 'cloud') startCloudPass(game);
+    else startFoodDrop(game);
   }
 
   /* Your pet bounces up moving clouds. Tap left or right to steer. */
@@ -1455,6 +1582,324 @@
     render();
   }
 
+  /* Flappy-style: tap to flap through the gaps between cloud gates. */
+  function startCloudPass(game) {
+    const body = minigameBody(game, 'cloud-pass', `<div class="cloud-world">
+      <div class="cloud-pet" id="cloudPet">${characterArt(state.character, 'idle')}</div>
+    </div>`);
+    let raf = null;
+    let timer = null;
+    let countdown = null;
+    let running = false;
+    let ended = false;
+    let last = 0;
+    let score = 0;
+    let seconds = Math.ceil(game.duration / 1000);
+    let stop = () => {};
+
+    const modal = openModal(modalShell(game.name, 'Tap the sky (or press space) to flap. Fly through the cloud gaps!', body), () => stop());
+    const area = modal.querySelector('#mgArea');
+    const world = modal.querySelector('.cloud-world');
+    const petEl = modal.querySelector('#cloudPet');
+    const scoreEl = modal.querySelector('#mgScore');
+    const timeEl = modal.querySelector('#mgTime');
+    const begin = modal.querySelector('#mgBegin');
+    const W = area.clientWidth || 360;
+    const H = area.clientHeight || 330;
+    const petW = 54;
+    const petH = 54;
+    const gravity = 1150;
+    const flapV = -390;
+    const gateW = 58;
+    const pet = { x: clamp(W * 0.26, 74, W * 0.4), y: H / 2, vy: 0 };
+    const gates = [];
+    let rightmost = W + 40;
+
+    function spawnGate() {
+      const gapH = clamp(164 - score * 3, 112, 164);
+      const margin = gapH / 2 + 28;
+      const gapC = rand(margin, H - margin);
+      const gate = {
+        x: rightmost, gapC, gapH, scored: false,
+        topEl: document.createElement('div'), botEl: document.createElement('div')
+      };
+      gate.topEl.className = 'cloud-gate';
+      gate.botEl.className = 'cloud-gate';
+      gate.topEl.style.width = `${gateW}px`;
+      gate.botEl.style.width = `${gateW}px`;
+      world.appendChild(gate.topEl);
+      world.appendChild(gate.botEl);
+      gates.push(gate);
+      rightmost += rand(210, 260);
+    }
+
+    function render() {
+      petEl.style.left = `${pet.x - petW / 2}px`;
+      petEl.style.top = `${pet.y - petH / 2}px`;
+      petEl.style.transform = `rotate(${clamp(pet.vy / 16, -18, 55)}deg)`;
+      gates.forEach((g) => {
+        const gapTop = g.gapC - g.gapH / 2;
+        const gapBottom = g.gapC + g.gapH / 2;
+        g.topEl.style.left = `${g.x}px`;
+        g.topEl.style.top = '0px';
+        g.topEl.style.height = `${Math.max(0, gapTop)}px`;
+        g.botEl.style.left = `${g.x}px`;
+        g.botEl.style.top = `${gapBottom}px`;
+        g.botEl.style.height = `${Math.max(0, H - gapBottom)}px`;
+      });
+    }
+
+    function end() {
+      if (ended) return;
+      stop();
+      finishMinigame(game, score);
+    }
+
+    stop = () => {
+      running = false;
+      ended = true;
+      if (raf) cancelAnimationFrame(raf);
+      clearTimeout(timer);
+      clearInterval(countdown);
+      document.removeEventListener('keydown', keyFlap);
+    };
+
+    function flap() {
+      if (!running) return;
+      pet.vy = flapV;
+      sound('pop');
+    }
+
+    function keyFlap(e) {
+      if (e.key !== ' ' && e.key !== 'Spacebar' && e.key !== 'ArrowUp') return;
+      e.preventDefault();
+      flap();
+    }
+
+    function frame(now) {
+      if (!running) return;
+      const dt = Math.min(0.032, (now - last) / 1000 || 0.016);
+      last = now;
+      pet.vy += gravity * dt;
+      pet.y += pet.vy * dt;
+      if (pet.y < petH / 2) { pet.y = petH / 2; pet.vy = 0; }
+
+      const speed = Math.min(235, 155 + score * 3);
+      gates.forEach((g) => { g.x -= speed * dt; });
+      rightmost -= speed * dt;
+      if (rightmost < W + 120) spawnGate();
+
+      let dead = false;
+      for (const g of gates) {
+        const gapTop = g.gapC - g.gapH / 2;
+        const gapBottom = g.gapC + g.gapH / 2;
+        const overlapX = pet.x + petW / 2 > g.x + 6 && pet.x - petW / 2 < g.x + gateW - 6;
+        if (overlapX && (pet.y - petH / 2 < gapTop || pet.y + petH / 2 > gapBottom)) {
+          dead = true;
+          break;
+        }
+        if (!g.scored && g.x + gateW < pet.x - petW / 2) {
+          g.scored = true;
+          score += 1;
+          scoreEl.textContent = score;
+          sound('coin');
+        }
+      }
+
+      while (gates.length && gates[0].x + gateW < -20) {
+        const g = gates.shift();
+        g.topEl.remove();
+        g.botEl.remove();
+      }
+
+      render();
+      if (dead || pet.y + petH / 2 > H) { end(); return; }
+      raf = requestAnimationFrame(frame);
+    }
+
+    area.addEventListener('pointerdown', (e) => { e.preventDefault(); flap(); });
+    document.addEventListener('keydown', keyFlap);
+
+    begin.addEventListener('click', () => {
+      begin.closest('.mg-start').remove();
+      running = true;
+      last = performance.now();
+      pet.vy = flapV * 0.7;
+      sound('click');
+      raf = requestAnimationFrame(frame);
+      timer = setTimeout(end, game.duration);
+      countdown = setInterval(() => {
+        seconds -= 1;
+        timeEl.textContent = Math.max(0, seconds);
+      }, 1000);
+    });
+
+    spawnGate();
+    spawnGate();
+    render();
+  }
+
+  /* Catch the falling snacks, dodge the bombs. Slide left and right. */
+  function startFoodDrop(game) {
+    const body = minigameBody(game, 'food-drop', `<div class="food-world">
+      <div class="food-pet" id="foodPet"><span class="food-basket">🧺</span>${characterArt(state.character, 'idle')}</div>
+    </div>`);
+    let raf = null;
+    let timer = null;
+    let countdown = null;
+    let running = false;
+    let ended = false;
+    let last = 0;
+    let score = 0;
+    let seconds = Math.ceil(game.duration / 1000);
+    let stop = () => {};
+    let spawnAcc = 0;
+    let targetX = 0;
+    const keys = { left: false, right: false };
+    const items = [];
+    const FOODS = ['🍎', '🍓', '🍰', '🍪', '🍞', '🍙', '🍣', '🍩', '🥕', '🍇'];
+
+    const modal = openModal(modalShell(game.name, 'Slide left and right to catch snacks. Bombs cost points!', body), () => stop());
+    const area = modal.querySelector('#mgArea');
+    const world = modal.querySelector('.food-world');
+    const petEl = modal.querySelector('#foodPet');
+    const scoreEl = modal.querySelector('#mgScore');
+    const timeEl = modal.querySelector('#mgTime');
+    const begin = modal.querySelector('#mgBegin');
+    const W = area.clientWidth || 360;
+    const H = area.clientHeight || 330;
+    const petW = 88;
+    const pet = { x: W / 2 };
+    targetX = W / 2;
+
+    function spawnItem() {
+      const bombChance = Math.min(0.28, 0.12 + score * 0.006);
+      const isBomb = Math.random() < bombChance;
+      const emoji = isBomb ? '💣' : FOODS[Math.floor(rand(0, FOODS.length))];
+      const value = isBomb ? -2 : (emoji === '🍰' || emoji === '🍩' ? 2 : 1);
+      const el = document.createElement('div');
+      el.className = `food-item${isBomb ? ' bomb' : ''}`;
+      el.textContent = emoji;
+      world.appendChild(el);
+      items.push({
+        x: rand(26, W - 26), y: -30, vy: rand(110, 165) + Math.min(70, score * 2),
+        el, value, bomb: isBomb
+      });
+    }
+
+    function popText(x, y, text) {
+      const el = document.createElement('span');
+      el.className = 'mg-pop';
+      el.textContent = text;
+      el.style.left = `${x}px`;
+      el.style.top = `${y}px`;
+      world.appendChild(el);
+      setTimeout(() => el.remove(), 650);
+    }
+
+    function render() {
+      petEl.style.left = `${pet.x - petW / 2}px`;
+      items.forEach((it) => {
+        it.el.style.left = `${it.x - 16}px`;
+        it.el.style.top = `${it.y}px`;
+      });
+    }
+
+    function end() {
+      if (ended) return;
+      stop();
+      finishMinigame(game, Math.max(0, score));
+    }
+
+    stop = () => {
+      running = false;
+      ended = true;
+      if (raf) cancelAnimationFrame(raf);
+      clearTimeout(timer);
+      clearInterval(countdown);
+      document.removeEventListener('keydown', keyMove);
+      document.removeEventListener('keyup', keyRelease);
+    };
+
+    function keyMove(e) {
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = true;
+      else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = true;
+      else return;
+      e.preventDefault();
+    }
+
+    function keyRelease(e) {
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = false;
+      else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = false;
+    }
+
+    function moveTo(clientX) {
+      const r = area.getBoundingClientRect();
+      targetX = clamp(clientX - r.left, petW / 2, W - petW / 2);
+    }
+
+    function frame(now) {
+      if (!running) return;
+      const dt = Math.min(0.032, (now - last) / 1000 || 0.016);
+      last = now;
+
+      if (keys.left) targetX -= 300 * dt;
+      if (keys.right) targetX += 300 * dt;
+      targetX = clamp(targetX, petW / 2, W - petW / 2);
+      pet.x += (targetX - pet.x) * Math.min(1, dt * 14);
+
+      spawnAcc += dt * 1000;
+      const every = Math.max(340, 650 - score * 8);
+      while (spawnAcc >= every) {
+        spawnAcc -= every;
+        spawnItem();
+      }
+
+      const catchTop = H - 104;
+      for (let i = items.length - 1; i >= 0; i -= 1) {
+        const it = items[i];
+        it.y += it.vy * dt;
+        const caught = it.y > catchTop && Math.abs(it.x - pet.x) < petW / 2 - 6;
+        if (caught) {
+          score = Math.max(0, score + it.value);
+          scoreEl.textContent = score;
+          popText(it.x, it.y, it.bomb ? '💥' : `+${it.value}`);
+          if (it.bomb) { sound('error'); world.classList.remove('shake'); void world.offsetWidth; world.classList.add('shake'); }
+          else sound('coin');
+          it.el.remove();
+          items.splice(i, 1);
+        } else if (it.y > H + 30) {
+          it.el.remove();
+          items.splice(i, 1);
+        }
+      }
+
+      render();
+      raf = requestAnimationFrame(frame);
+    }
+
+    area.addEventListener('pointerdown', (e) => { e.preventDefault(); moveTo(e.clientX); });
+    area.addEventListener('pointermove', (e) => { moveTo(e.clientX); });
+    document.addEventListener('keydown', keyMove);
+    document.addEventListener('keyup', keyRelease);
+
+    begin.addEventListener('click', () => {
+      begin.closest('.mg-start').remove();
+      running = true;
+      last = performance.now();
+      sound('click');
+      spawnItem();
+      raf = requestAnimationFrame(frame);
+      timer = setTimeout(end, game.duration);
+      countdown = setInterval(() => {
+        seconds -= 1;
+        timeEl.textContent = Math.max(0, seconds);
+      }, 1000);
+    });
+
+    render();
+  }
+
   /* ------------------------- SHOP ------------------------- */
 
   function renderShopSheet(body) {
@@ -1656,6 +2101,8 @@
         <div><span>Character</span><b>${esc(state.character ? CHARACTERS[state.character].name : '—')}</b></div>
         <div><span>☁️ Sky Jump best</span><b>${state.bestStar}</b></div>
         <div><span>🌤️ Sky Hop best</span><b>${state.bestBalloon}</b></div>
+        <div><span>🌥️ Cloud Pass best</span><b>${state.bestCloud}</b></div>
+        <div><span>🍎 Food Drop best</span><b>${state.bestFood}</b></div>
         <div><span>Meals served</span><b>${state.feedCount}</b></div>
         <div><span>Games played</span><b>${state.playCount}</b></div>
       </div>
@@ -1673,6 +2120,8 @@
         const jobs = [api('/api/save', { method: 'PUT', body: JSON.stringify(profilePayload()) })];
         if (state.bestStar > 0) jobs.push(api('/api/highscores', { method: 'POST', body: JSON.stringify({ game_id: 'skyjump', score: state.bestStar }) }));
         if (state.bestBalloon > 0) jobs.push(api('/api/highscores', { method: 'POST', body: JSON.stringify({ game_id: 'skyhop', score: state.bestBalloon }) }));
+        if (state.bestCloud > 0) jobs.push(api('/api/highscores', { method: 'POST', body: JSON.stringify({ game_id: 'cloudpass', score: state.bestCloud }) }));
+        if (state.bestFood > 0) jobs.push(api('/api/highscores', { method: 'POST', body: JSON.stringify({ game_id: 'fooddrop', score: state.bestFood }) }));
         await Promise.all(jobs);
         toast('✅ Profile synced!');
         sound('coin');
@@ -1839,6 +2288,7 @@
       const a = b.dataset.action;
       if (a === 'feed') openFeed();
       if (a === 'play') openSheet('games');
+      if (a === 'visit') openVisits();
       if (a === 'wash') openWash();
       if (a === 'sleep') toggleSleep();
       if (a === 'shop') openSheet('shop');

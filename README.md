@@ -14,7 +14,8 @@ Built with plain HTML, CSS and JavaScript — no installation or build step need
 | Action | What it does |
 | --- | --- |
 | 🍓 **Feed** | Buy a treat with coins to refill fullness and boost happiness. |
-| 🎈 **Play** | Two minigames: **Star Catch** and **Balloon Pop**. Scores earn coins, happiness and XP. Watch out for bombs in Balloon Pop! |
+| 🎈 **Play** | Four minigames: **Sky Jump**, **Sky Hop**, **Cloud Pass**, and **Food Drop**. Scores earn coins, happiness and XP. Catch snacks and dodge bombs in Food Drop, and flap through cloud gaps in Cloud Pass! |
+| 🏡 **Visit** | Browse other players' pets from the **Pet Neighborhood**, then open a pet's home to see their level, stats and say hi. Requires an online account. |
 | 🫧 **Wash** | Tap all the dirty spots to give your pet a bubbly bath. |
 | 🌙 **Sleep** | Dim the room and restore energy over time. Other actions are locked while asleep. |
 | 💕 **Pat** | Tap your pet directly for little bursts of happiness. |
