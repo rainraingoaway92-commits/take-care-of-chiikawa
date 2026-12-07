@@ -364,14 +364,16 @@
 
   /* ------------------------- CHARACTER ART ------------------------- */
 
-  function accessorySVG(id) {
+  function accessorySVG(id, char) {
     switch (id) {
       case 'bow':
         return `<g><path d="M100 52 Q70 30 70 50 Q70 66 100 58 Q130 66 130 50 Q130 30 100 52 Z" fill="#ff9bb7" stroke="#e67197" stroke-width="2"/><circle cx="100" cy="52" r="8" fill="#ffc0d2" stroke="#e67197" stroke-width="2"/><path d="M96 56 q-5 14 -10 17 M104 56 q5 14 10 17" stroke="#ff9bb7" stroke-width="5" fill="none" stroke-linecap="round"/></g>`;
       case 'hat':
         return `<g><ellipse cx="100" cy="52" rx="64" ry="15" fill="#e8c98a" stroke="#c19b5f" stroke-width="2.5"/><path d="M56 52 Q60 10 100 10 Q140 10 144 52 Z" fill="#f2d89c" stroke="#c19b5f" stroke-width="2.5"/><path d="M57 46 Q100 58 143 46" stroke="#d97f6f" stroke-width="6" fill="none"/></g>`;
-      case 'scarf':
-        return `<g><path d="M56 148 Q100 176 144 148 L148 166 Q100 194 52 166 Z" fill="#ff9bb7" stroke="#e67197" stroke-width="2"/><path d="M128 168 L146 190 L132 194 L116 170 Z" fill="#f487a8" stroke="#e67197" stroke-width="2"/></g>`;
+      case 'scarf': {
+        const dy = { chiikawa: -38, usagi: -52, hachiware: -42 }[char] || -40;
+        return `<g transform="translate(0 ${dy})"><path d="M56 148 Q100 176 144 148 L148 166 Q100 194 52 166 Z" fill="#ff9bb7" stroke="#e67197" stroke-width="2"/><path d="M128 168 L146 190 L132 194 L116 170 Z" fill="#f487a8" stroke="#e67197" stroke-width="2"/></g>`;
+      }
       case 'sunglasses':
         return `<g><rect x="54" y="94" width="41" height="26" rx="11" fill="#44445c" stroke="#2f2f42" stroke-width="2"/><rect x="105" y="94" width="41" height="26" rx="11" fill="#44445c" stroke="#2f2f42" stroke-width="2"/><path d="M95 104 q5 -6 10 0" stroke="#44445c" stroke-width="4" fill="none"/><path d="M60 99 l10 -2 M111 99 l10 -2" stroke="#fff" stroke-width="3" opacity=".55" stroke-linecap="round"/></g>`;
       case 'crown':
@@ -382,25 +384,34 @@
   }
 
   // Uploaded character art: one sprite per visual state.
-  // Each bbox is the visible character area, used to anchor accessories.
+  // Each bbox is the visible character area, used to crop/anchor sprites.
   const ART = {
     chiikawa: {
       idle: { src: 'assets/chiikawa.png', w: 262, h: 286, bbox: [5, 2, 256, 281] },
-      eat: { src: 'assets/chiikawa_eat.png', w: 1200, h: 1599, bbox: [197, 342, 1040, 1318] },
-      sleep: { src: 'assets/chiikawa_sleep.png', w: 736, h: 736, bbox: [217, 257, 574, 499] },
-      pat: { src: 'assets/chiikawa_pat.png', w: 1254, h: 1254, bbox: [0, 0, 1253, 1253] }
+      sad: { src: 'assets/chiikawa_sad.png', w: 888, h: 992, bbox: [19, 25, 860, 983] },
+      eat: { src: 'assets/chiikawa_eat.png', w: 917, h: 1001, bbox: [20, 25, 885, 971] },
+      sleep: { src: 'assets/chiikawa_sleep.png', w: 648, h: 451, bbox: [4, 3, 642, 435] },
+      pat: { src: 'assets/chiikawa_pat.png', w: 811, h: 903, bbox: [7, 12, 786, 883] },
+      left: { src: 'assets/chiikawa_left.png', w: 1056, h: 1023, bbox: [16, 17, 1042, 1014] },
+      right: { src: 'assets/chiikawa_right.png', w: 1064, h: 1035, bbox: [11, 21, 1040, 1019] }
     },
     usagi: {
       idle: { src: 'assets/usagi.png', w: 234, h: 332, bbox: [5, 6, 227, 324] },
-      eat: { src: 'assets/usagi_eat.jpeg', w: 1536, h: 1567, bbox: [278, 73, 1311, 1497] },
-      sleep: { src: 'assets/usagi_sleep.jpeg', w: 735, h: 724, bbox: [120, 266, 557, 558] },
-      pat: { src: 'assets/usagi_pat.jpeg', w: 736, h: 736, bbox: [198, 98, 536, 630] }
+      sad: { src: 'assets/usagi_sad.png', w: 364, h: 447, bbox: [6, 0, 354, 446] },
+      eat: { src: 'assets/usagi_eat.png', w: 719, h: 986, bbox: [10, 12, 705, 974] },
+      sleep: { src: 'assets/usagi_sleep.png', w: 375, h: 259, bbox: [2, 4, 370, 255] },
+      pat: { src: 'assets/usagi_pat.png', w: 301, h: 456, bbox: [8, 4, 294, 447] },
+      left: { src: 'assets/usagi_left.png', w: 370, h: 537, bbox: [4, 9, 362, 527] },
+      right: { src: 'assets/usagi_right.png', w: 370, h: 533, bbox: [4, 7, 364, 525] }
     },
     hachiware: {
       idle: { src: 'assets/hachiware.png', w: 254, h: 294, bbox: [6, 0, 250, 287] },
-      eat: { src: 'assets/hachiware_eat.png', w: 1428, h: 1598, bbox: [186, 69, 1222, 1354] },
-      sleep: { src: 'assets/hachiware_sleep.jpeg', w: 1536, h: 1395, bbox: [263, 373, 1239, 1233] },
-      pat: { src: 'assets/hachiware_pat.jpeg', w: 736, h: 736, bbox: [149, 142, 549, 624] }
+      sad: { src: 'assets/hachiware_sad.png', w: 683, h: 753, bbox: [5, 10, 671, 744] },
+      eat: { src: 'assets/hachiware_eat.png', w: 1066, h: 1320, bbox: [8, 18, 1044, 1303] },
+      sleep: { src: 'assets/hachiware_sleep.png', w: 415, h: 367, bbox: [6, 4, 406, 356] },
+      pat: { src: 'assets/hachiware_pat.png', w: 595, h: 709, bbox: [7, 9, 582, 700] },
+      left: { src: 'assets/hachiware_left.png', w: 744, h: 833, bbox: [8, 16, 726, 824] },
+      right: { src: 'assets/hachiware_right.png', w: 740, h: 836, bbox: [9, 9, 727, 820] }
     }
   };
   const MOOD_BADGE = { happy: '✨', sad: '🥺', eat: '😋' };
@@ -556,7 +567,7 @@
 
   function accessoryOverlayHTML(char, sprite, accessory) {
     if (!accessory) return '';
-    return `<div class="pet-accessory" style="${overlayStyleFor(char, sprite)}"><svg viewBox="0 0 200 200" preserveAspectRatio="none" aria-hidden="true">${accessorySVG(accessory)}</svg></div>`;
+    return `<div class="pet-accessory" style="${overlayStyleFor(char, sprite)}"><svg viewBox="0 0 200 200" preserveAspectRatio="none" aria-hidden="true">${accessorySVG(accessory, char)}</svg></div>`;
   }
 
   function updateAccessoryOverlay(container, char, sprite) {
@@ -569,10 +580,32 @@
     return MOOD_BADGE[mood] ? `<div class="mood-badge">${MOOD_BADGE[mood]}</div>` : '';
   }
 
-  function characterArt(char, sprite = 'idle', mood = 'normal', accessory = null) {
+  function croppedArtHTML(char, sprite = 'idle', mood = 'normal', accessory = null, className = '') {
     if (!ART[char]) char = 'chiikawa';
-    return `<img class="pet-img mood-${mood}" src="${artFor(char, sprite).src}" alt="${CHARACTERS[char].name}" draggable="false">`
-      + accessoryOverlayHTML(char, sprite, accessory) + moodBadgeHTML(mood);
+    const art = artFor(char, sprite);
+    const [x0, y0, x1, y1] = art.bbox;
+    const bw = Math.max(1, x1 - x0 + 1);
+    const bh = Math.max(1, y1 - y0 + 1);
+    const max = Math.max(bw, bh);
+    // Letterbox the visible bbox inside a square container, then place the full image.
+    const boxW = (bw / max) * 100;
+    const boxH = (bh / max) * 100;
+    const boxLeft = (100 - boxW) / 2;
+    const boxTop = (100 - boxH) / 2;
+    const imgW = (art.w / max) * 100;
+    const imgH = (art.h / max) * 100;
+    const imgLeft = boxLeft - (x0 / max) * 100;
+    const imgTop = boxTop - (y0 / max) * 100;
+    const label = CHARACTERS[char] ? CHARACTERS[char].name : 'Pet';
+    return `<span class="pet-crop ${className}" aria-label="${esc(label)}" role="img">`
+      + `<img class="pet-img mood-${mood}" src="${art.src}" alt="" draggable="false" `
+      + `style="width:${imgW.toFixed(2)}%;height:${imgH.toFixed(2)}%;left:${imgLeft.toFixed(2)}%;top:${imgTop.toFixed(2)}%;">`
+      + accessoryOverlayHTML(char, sprite, accessory) + moodBadgeHTML(mood)
+      + `</span>`;
+  }
+
+  function characterArt(char, sprite = 'idle', mood = 'normal', accessory = null) {
+    return croppedArtHTML(char, sprite, mood, accessory);
   }
 
   function mountPet(container, char, sprite, mood, accessory) {
@@ -657,7 +690,7 @@
     if (state.sleeping) return 'sleep';
     if (tempMood === 'eat') return 'eat';
     const s = state.stats;
-    if (s.fullness < 18 || s.cleanliness < 18 || s.energy < 15) return 'sad';
+    if (s.happiness < 50 || s.fullness < 18 || s.cleanliness < 18 || s.energy < 15) return 'sad';
     if (s.happiness >= 72 && s.fullness >= 55 && s.cleanliness >= 45) return 'happy';
     return 'normal';
   }
@@ -666,17 +699,19 @@
     if (state.sleeping) return 'sleep';
     if (patMood) return 'pat';
     if (tempMood === 'eat') return 'eat';
+    if (state.stats.happiness < 50) return 'sad';
     return 'idle';
   }
 
   function moodInfo() {
     if (state.sleeping) return { face: '😴', text: 'Zzz... sweet dreams!' };
     const s = state.stats;
-    if (s.fullness < 18) return { face: '🍽️', text: 'My tummy is rumbling...' };
+    if (s.fullness < 18) return { face: '🥺', text: 'My tummy is rumbling...' };
     if (s.cleanliness < 18) return { face: '🫧', text: 'I feel a bit yucky...' };
     if (s.energy < 15) return { face: '😪', text: 'So sleepy...' };
-    if (s.happiness < 25) return { face: '🥺', text: 'Can we play together?' };
-    if (s.happiness >= 72) return { face: '😊', text: 'I\'m so happy! ♡' };
+    if (s.happiness < 25) return { face: '😢', text: 'Can we play together?' };
+    if (s.happiness < 50) return { face: '🥺', text: 'I feel a little lonely...' };
+    if (s.happiness >= 72) return { face: '😊', text: "I'm so happy! ♡" };
     return { face: '🙂', text: 'Doing okay, thanks!' };
   }
 
@@ -958,7 +993,7 @@
     const cards = pets.map((p) => {
       const char = CHARACTERS[p.character] ? p.character : 'chiikawa';
       return `<button class="visit-card" data-visit="${p.player_id}">
-        <span class="visit-thumb"><img src="${artFor(char, 'idle').src}" alt="" draggable="false"></span>
+        <span class="visit-thumb">${croppedArtHTML(char, 'idle', 'normal')}</span>
         <span class="visit-name">${esc(p.pet_name || 'Pet')}</span>
         <span class="visit-owner">by ${esc(p.username)}</span>
         <span class="visit-level">Level ${p.level}</span>
@@ -980,7 +1015,8 @@
 
   function openVisitPet(pet) {
     const char = CHARACTERS[pet.character] ? pet.character : 'chiikawa';
-    const mood = pet.happiness < 35 ? 'sad' : 'happy';
+    const mood = pet.happiness < 50 ? 'sad' : 'happy';
+    const sprite = mood === 'sad' ? 'sad' : 'idle';
     const statRows = STATS.map((s) => {
       const value = clamp(Math.round(pet[s.key] ?? 0), 0, 100);
       return `<div class="visit-stat">
@@ -1005,7 +1041,7 @@
     const modal = openModal(modalShell(`${esc(pet.pet_name || 'Pet')}'s home`,
       `A cozy visit with ${esc(pet.username)}'s little friend.`, body),
       () => { if (puppet) puppet.destroy(); });
-    puppet = mountPet(modal.querySelector('#visitPet'), char, 'idle', mood);
+    puppet = mountPet(modal.querySelector('#visitPet'), char, sprite, mood);
 
     let line = 0;
     modal.querySelector('#visitPat').addEventListener('click', () => {
@@ -1326,6 +1362,13 @@
       });
     }
 
+    let currentDir = 'idle';
+    function setDir(dir) {
+      if (dir === currentDir) return;
+      currentDir = dir;
+      petEl.innerHTML = characterArt(state.character, dir);
+    }
+
     function end() {
       if (ended) return;
       stop();
@@ -1338,7 +1381,15 @@
       if (raf) cancelAnimationFrame(raf);
       clearTimeout(timer);
       clearInterval(countdown);
+      document.removeEventListener('pointerup', resetDir);
+      document.removeEventListener('pointercancel', resetDir);
+      document.removeEventListener('pointerleave', resetDir);
     };
+
+    function resetDir() {
+      if (!running) return;
+      setDir('idle');
+    }
 
     function frame(now) {
       if (!running) return;
@@ -1377,8 +1428,13 @@
     area.addEventListener('pointerdown', (e) => {
       if (!running) return;
       const r = area.getBoundingClientRect();
-      targetX = clamp(e.clientX - r.left, petW / 2, W - petW / 2);
+      const localX = clamp(e.clientX - r.left, petW / 2, W - petW / 2);
+      targetX = localX;
+      setDir(localX < r.width / 2 ? 'left' : 'right');
     });
+    document.addEventListener('pointerup', resetDir);
+    document.addEventListener('pointercancel', resetDir);
+    document.addEventListener('pointerleave', resetDir);
 
     begin.addEventListener('click', () => {
       begin.closest('.mg-start').remove();
@@ -1480,12 +1536,26 @@
       });
     }
 
+    let currentDir = 'idle';
+    let dirTimer = null;
+    function setDir(dir, holdMs = 0) {
+      if (dirTimer) { clearTimeout(dirTimer); dirTimer = null; }
+      if (dir !== currentDir) {
+        currentDir = dir;
+        petEl.innerHTML = characterArt(state.character, dir);
+      }
+      if (holdMs > 0) {
+        dirTimer = setTimeout(() => { dirTimer = null; setDir('idle'); }, holdMs);
+      }
+    }
+
     function doHop(side) {
       if (!running || hopping || falling) return;
       const next = rows[currentRow + 1];
       if (!next) return;
       const target = side === 'left' ? next.left : next.right;
       const x = side === 'left' ? leftX + platW / 2 : rightX + platW / 2;
+      setDir(side === 'left' ? 'left' : 'right', 320);
       hopping = true;
       hopAnim = {
         fromX: pet.x, toX: x, fromY: pet.y, toY: next.y,
@@ -1512,8 +1582,22 @@
       if (raf) cancelAnimationFrame(raf);
       clearTimeout(timer);
       clearInterval(countdown);
+      if (dirTimer) clearTimeout(dirTimer);
       document.removeEventListener('keydown', keyHop);
+      document.removeEventListener('keyup', keyRelease);
+      document.removeEventListener('pointerup', pointerResetDir);
+      document.removeEventListener('pointercancel', pointerResetDir);
+      document.removeEventListener('pointerleave', pointerResetDir);
     };
+
+    function keyRelease(e) {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      if (!hopping) setDir('idle');
+    }
+
+    function pointerResetDir() {
+      if (!hopping) setDir('idle');
+    }
 
     function frame(now) {
       if (!running) return;
@@ -1562,6 +1646,10 @@
       doHop(e.clientX - r.left < r.width / 2 ? 'left' : 'right');
     });
     document.addEventListener('keydown', keyHop);
+    document.addEventListener('keyup', keyRelease);
+    document.addEventListener('pointerup', pointerResetDir);
+    document.addEventListener('pointercancel', pointerResetDir);
+    document.addEventListener('pointerleave', pointerResetDir);
 
     begin.addEventListener('click', () => {
       begin.closest('.mg-start').remove();
@@ -1585,7 +1673,7 @@
   /* Flappy-style: tap to flap through the gaps between cloud gates. */
   function startCloudPass(game) {
     const body = minigameBody(game, 'cloud-pass', `<div class="cloud-world">
-      <div class="cloud-pet" id="cloudPet">${characterArt(state.character, 'idle')}</div>
+      <div class="cloud-pet" id="cloudPet">${characterArt(state.character, 'right')}</div>
     </div>`);
     let raf = null;
     let timer = null;
